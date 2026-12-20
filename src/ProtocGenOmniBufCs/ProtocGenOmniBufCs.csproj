@@ -19,6 +19,6 @@
 
   <ItemGroup>
     <None Include="..\..\README.md" Pack="true" PackagePath="\" />
-    <PackageReference Include="Google.Protobuf" Version="3.37.0" />
+    <PackageReference Include="Google.Protobuf" Version="3.37.1" />
   </ItemGroup>
 </Project>
