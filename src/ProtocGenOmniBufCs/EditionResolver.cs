@@ -24,34 +24,7 @@ internal static class EditionResolver
             JsonFormat = FeatureSet.Types.JsonFormat.Allow,
         };
 
-    internal static Dictionary<string, bool> BuildClosedEnumMap(IReadOnlyList<FileDescriptorProto> files)
-    {
-        var closedEnums = new Dictionary<string, bool>(StringComparer.Ordinal);
-        foreach (FileDescriptorProto file in files)
-        {
-            string protoPrefix = string.IsNullOrEmpty(file.Package) ? string.Empty : "." + file.Package;
-            bool isProto3 = string.Equals(file.Syntax, "proto3", StringComparison.Ordinal);
-            bool isEditions = IsEditionsFile(file);
-            FeatureSet? fileFeatures = isEditions ? MergeFeatures(CreateEditionBaseline(), file.Options?.Features) : null;
-
-            foreach (EnumDescriptorProto en in file.EnumType)
-            {
-                string fullName = $"{protoPrefix}.{en.Name}";
-                closedEnums[fullName] = IsEnumClosed(isProto3, isEditions, fileFeatures, en);
-            }
-
-            foreach (DescriptorProto msg in file.MessageType)
-            {
-                CollectMessageEnums(closedEnums, msg, protoPrefix, isProto3, isEditions, fileFeatures);
-            }
-        }
-
-        return closedEnums;
-    }
-
-    internal static string? ValidateEditionFile(
-        FileDescriptorProto file,
-        IReadOnlyDictionary<string, bool> closedEnums)
+    internal static string? ValidateEditionFile(FileDescriptorProto file)
     {
         if (!IsEditionsFile(file))
         {
@@ -66,19 +39,9 @@ internal static class EditionResolver
         FeatureSet fileFeatures = MergeFeatures(CreateEditionBaseline(), file.Options?.Features);
         string protoPrefix = string.IsNullOrEmpty(file.Package) ? string.Empty : "." + file.Package;
 
-        foreach (EnumDescriptorProto en in file.EnumType)
-        {
-            FeatureSet enumFeatures = MergeFeatures(fileFeatures, en.Options?.Features);
-            if (enumFeatures.EnumType != FeatureSet.Types.EnumType.Open)
-            {
-                string enumFullName = $"{protoPrefix}.{en.Name}".TrimStart('.');
-                return $"omnibuf: editions CLOSED enum {enumFullName} is not supported";
-            }
-        }
-
         foreach (DescriptorProto msg in file.MessageType)
         {
-            string? err = ValidateEditionMessage($"{protoPrefix}.{msg.Name}", msg, fileFeatures, closedEnums);
+            string? err = ValidateEditionMessage($"{protoPrefix}.{msg.Name}", msg, fileFeatures);
             if (err is not null)
             {
                 return err;
@@ -90,8 +53,7 @@ internal static class EditionResolver
 
     internal static string? ValidateEditionMessageInFile(
         FileDescriptorProto file,
-        string targetMessageFullName,
-        IReadOnlyDictionary<string, bool> closedEnums)
+        string targetMessageFullName)
     {
         if (!IsEditionsFile(file))
         {
@@ -116,7 +78,7 @@ internal static class EditionResolver
                     out DescriptorProto? foundMsg,
                     out FeatureSet? parentFeatures))
             {
-                return ValidateEditionMessage(targetMessageFullName, foundMsg!, parentFeatures!, closedEnums);
+                return ValidateEditionMessage(targetMessageFullName, foundMsg!, parentFeatures!);
             }
         }
 
@@ -179,20 +141,10 @@ internal static class EditionResolver
     private static string? ValidateEditionMessage(
         string protoFullName,
         DescriptorProto message,
-        FeatureSet parentFeatures,
-        IReadOnlyDictionary<string, bool> closedEnums)
+        FeatureSet parentFeatures)
     {
         FeatureSet msgFeatures = MergeFeatures(parentFeatures, message.Options?.Features);
         string displayMsgName = protoFullName.TrimStart('.');
-
-        foreach (EnumDescriptorProto en in message.EnumType)
-        {
-            FeatureSet enumFeatures = MergeFeatures(msgFeatures, en.Options?.Features);
-            if (enumFeatures.EnumType != FeatureSet.Types.EnumType.Open)
-            {
-                return $"omnibuf: editions CLOSED enum {displayMsgName}.{en.Name} is not supported";
-            }
-        }
 
         var mapEntryParentOverrides = new Dictionary<string, FeatureSet>(StringComparer.Ordinal);
         foreach (FieldDescriptorProto field in message.Field)
@@ -211,13 +163,6 @@ internal static class EditionResolver
                 return $"omnibuf: editions UTF-8 validation NONE on {displayMsgName}.{field.Name} is not supported";
             }
 
-            if (field.Type == FieldDescriptorProto.Types.Type.Enum
-                && closedEnums.TryGetValue(field.TypeName, out bool isClosed)
-                && isClosed)
-            {
-                return $"omnibuf: editions CLOSED enum {field.TypeName.TrimStart('.')} referenced by {displayMsgName}.{field.Name} is not supported";
-            }
-
             if (field.Label == FieldDescriptorProto.Types.Label.Repeated
                 && field.Type == FieldDescriptorProto.Types.Type.Message
                 && field.Options?.Features is not null)
@@ -233,7 +178,7 @@ internal static class EditionResolver
                 && mapEntryParentOverrides.TryGetValue(nestedFullName, out FeatureSet? mapOverride)
                 ? mapOverride
                 : msgFeatures;
-            string? err = ValidateEditionMessage(nestedFullName, nested, nestedParentFeatures, closedEnums);
+            string? err = ValidateEditionMessage(nestedFullName, nested, nestedParentFeatures);
             if (err is not null)
             {
                 return err;
@@ -269,45 +214,6 @@ internal static class EditionResolver
         {
             NormalizeMessage(nested, msgFeatures);
         }
-    }
-
-    private static void CollectMessageEnums(
-        Dictionary<string, bool> closedEnums,
-        DescriptorProto msg,
-        string protoParent,
-        bool isProto3,
-        bool isEditions,
-        FeatureSet? parentFeatures)
-    {
-        string protoName = $"{protoParent}.{msg.Name}";
-        FeatureSet? msgFeatures = isEditions ? MergeFeatures(parentFeatures!, msg.Options?.Features) : null;
-
-        foreach (EnumDescriptorProto en in msg.EnumType)
-        {
-            string fullName = $"{protoName}.{en.Name}";
-            closedEnums[fullName] = IsEnumClosed(isProto3, isEditions, msgFeatures, en);
-        }
-
-        foreach (DescriptorProto nested in msg.NestedType)
-        {
-            CollectMessageEnums(closedEnums, nested, protoName, isProto3, isEditions, msgFeatures);
-        }
-    }
-
-    private static bool IsEnumClosed(bool isProto3, bool isEditions, FeatureSet? parentFeatures, EnumDescriptorProto en)
-    {
-        if (isProto3)
-        {
-            return false;
-        }
-
-        if (isEditions)
-        {
-            FeatureSet resolved = MergeFeatures(parentFeatures!, en.Options?.Features);
-            return resolved.EnumType != FeatureSet.Types.EnumType.Open;
-        }
-
-        return true;
     }
 
     private static FeatureSet ResolveFieldFeatures(DescriptorProto message, FieldDescriptorProto field, FeatureSet msgFeatures)

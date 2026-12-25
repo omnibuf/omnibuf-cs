@@ -107,11 +107,11 @@ public sealed partial class Ed2023Child
         }
     }
 
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
     internal int EstimateOmniBufMinSize(int depth = 0)
     {
-        if (depth > 8) return 0;
         int total = 0;
-        if (this.HasLabel) total += this.Label?.Length ?? 0;
+        if (this.HasLabel) total += 2 + (this.Label?.Length ?? 0);
         return total;
     }
 
@@ -132,23 +132,24 @@ public sealed partial class Ed2023Child
         EncodeOmniBufBody(encoder, options.Deterministic, 0);
     }
 
-    internal void EncodeOmniBufBody(OmniBufEncoder encoder, bool deterministic, int depth = 0)
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
+    internal void EncodeOmniBufBody(OmniBufEncoder encoder, bool deterministic, int depth = 0, bool knownSmall = false)
     {
         if (depth > OmniBufConstants.MaxNestingDepth)
         {
-            throw new OmniBufException($"omnibuf: encode nesting depth {depth} exceeds maximum {OmniBufConstants.MaxNestingDepth}");
+            OmniBufEncoder.ThrowMaxDepthExceeded(depth);
         }
         if (this.HasId)
         {
-            encoder.WriteSintField(1u, this.Id);
+            encoder.WriteSintFieldTag1(0x23, this.Id);
         }
         if (this.HasLabel)
         {
-            encoder.WriteStringField(2u, this.Label);
+            encoder.WriteStringFieldTag1(0x55, this.Label);
         }
         if (this.HasActive)
         {
-            encoder.WriteBoolField(3u, this.Active);
+            encoder.WriteBoolFieldTag1(0x65, this.Active);
         }
     }
 
@@ -180,10 +181,6 @@ public sealed partial class Ed2023Child
     [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
     internal void DecodeOmniBufFresh(OmniBufSpanReader rd, int depth, int maxDepth)
     {
-        if (depth > maxDepth)
-        {
-            OmniBufDecoder.ThrowMaxDepthExceeded(depth, maxDepth);
-        }
         if (rd.MatchTag1(0x23))
         {
             this.Id = (int)OmniBufConstants.ZigZagDecode64(rd.ReadVarint());
@@ -309,7 +306,7 @@ public sealed class OpaqueEd2023Child
     {
         long[]? idx = System.Threading.Volatile.Read(ref _fieldIndex);
         if (idx is not null) return idx;
-        if (System.Threading.Volatile.Read(ref _readCount) == 0) { System.Threading.Volatile.Write(ref _readCount, (byte)1); return null; }
+        if (_readCount == 0) { _readCount = 1; return null; }
         long[] built = OmniBufOpaque.BuildFieldIndex(_raw, MaxIndexedField);
         System.Threading.Volatile.Write(ref _fieldIndex, built);
         return built;
@@ -373,7 +370,7 @@ public sealed class OpaqueEd2023Child
 
     public bool Active
     {
-        get => IsDirty(3u) ? (_dirty!.present_Active ? _dirty.f_Active! : false) : (GetOrBuildIndex() is { } idx ? (OmniBufOpaque.TryReadBoolIndexed(idx, _raw, 3u, out bool vi) && vi) : (OmniBufOpaque.TryReadBool(_raw, 3u, out bool v) && v));
+        get => IsDirty(3u) ? (_dirty!.present_Active ? _dirty.f_Active! : false) : (GetOrBuildIndex() is { } idx ? (OmniBufOpaque.TryReadBoolIndexed(idx, _raw, 3u, out bool vi) ? vi : false) : (OmniBufOpaque.TryReadBool(_raw, 3u, out bool v) ? v : false));
         set
         {
             DirtyState d = EnsureDirty();
@@ -541,7 +538,7 @@ public sealed class OpaqueEd2023Child
             {
                 if (d.present_Id)
                 {
-                    encoder.WriteSintField(1u, d.f_Id!);
+                    encoder.WriteSintFieldTag1(0x23, d.f_Id!);
                 }
                 break;
             }
@@ -549,7 +546,7 @@ public sealed class OpaqueEd2023Child
             {
                 if (d.present_Label)
                 {
-                    encoder.WriteStringField(2u, d.f_Label!);
+                    encoder.WriteStringFieldTag1(0x55, d.f_Label!);
                 }
                 break;
             }
@@ -557,7 +554,7 @@ public sealed class OpaqueEd2023Child
             {
                 if (d.present_Active)
                 {
-                    encoder.WriteBoolField(3u, d.f_Active!);
+                    encoder.WriteBoolFieldTag1(0x65, d.f_Active!);
                 }
                 break;
             }
@@ -579,7 +576,7 @@ public readonly ref struct Ed2023ChildSpanView
     public int Id => OmniBufOpaque.TryReadSint(_raw, 1u, out long v) ? (int)v : 0;
     public string Label => OmniBufOpaque.TryReadString(_raw, 2u, out string s) ? s : string.Empty;
     public ReadOnlySpan<byte> GetLabelUtf8Span() => OmniBufOpaque.TryReadStringSpan(_raw, 2u, out ReadOnlySpan<byte> b) ? b : ReadOnlySpan<byte>.Empty;
-    public bool Active => OmniBufOpaque.TryReadBool(_raw, 3u, out bool v) && v;
+    public bool Active => OmniBufOpaque.TryReadBool(_raw, 3u, out bool v) ? v : false;
 }
 
 public sealed partial class Ed2023Record
@@ -835,18 +832,34 @@ public sealed partial class Ed2023Record
     internal int EstimateOmniBufMinSize(int depth = 0)
     {
         if (depth > 8) return 0;
-        int total = 0;
-        if (this.HasExpStr) total += this.ExpStr?.Length ?? 0;
-        if (this.HasExpBytes) total += this.ExpBytes.Length;
+        int total = 45;
+        if (this.HasExpStr) total += 2 + (this.ExpStr?.Length ?? 0);
+        if (this.HasExpBytes) total += 2 + this.ExpBytes.Length;
         total += this.ImpStr?.Length ?? 0;
-        for (int i = 0; i < this.RepChildLen.Count; i++) total += 2 + (this.RepChildLen[i]?.EstimateOmniBufMinSize(depth + 1) ?? 0);
-        for (int i = 0; i < this.RepChildDelim.Count; i++) total += 2 + (this.RepChildDelim[i]?.EstimateOmniBufMinSize(depth + 1) ?? 0);
-        if (this.ChildLen is { } sm_16) total += 3 + sm_16.EstimateOmniBufMinSize(depth + 1);
-        if (this.ChildDelim is { } sm_17) total += 3 + sm_17.EstimateOmniBufMinSize(depth + 1);
-        if (this.Nested is { } sm_18) total += 3 + sm_18.EstimateOmniBufMinSize(depth + 1);
+        if (this.RepPacked.Count > 16_383) return 16_384;
+        total += this.RepPacked.Count;
+        if (total > 16_383) return 16_384;
+        if (this.RepExpanded.Count > 16_383) return 16_384;
+        total += this.RepExpanded.Count;
+        if (total > 16_383) return 16_384;
+        var est_12 = this.RepChildLen;
+        if (est_12.Count > 8191) return 16_384;
+        for (int i = 0; i < est_12.Count; i++) { total += 2 + (est_12[i]?.EstimateOmniBufMinSize(depth + 1) ?? 0); if (total > 16_383) return 16_384; }
+        var est_13 = this.RepChildDelim;
+        if (est_13.Count > 8191) return 16_384;
+        for (int i = 0; i < est_13.Count; i++) { total += 2 + (est_13[i]?.EstimateOmniBufMinSize(depth + 1) ?? 0); if (total > 16_383) return 16_384; }
+        if (this.MapStrI32.Count > 8191) return 16_384;
+        total += this.MapStrI32.Count * 2;
+        if (total > 16_383) return 16_384;
+        if (this.MapStrChild.Count > 8191) return 16_384;
+        total += this.MapStrChild.Count * 2;
+        if (total > 16_383) return 16_384;
+        if (this.ChildLen is { } sm_16) { total += 3 + sm_16.EstimateOmniBufMinSize(depth + 1); if (total > 16_383) return 16_384; }
+        if (this.ChildDelim is { } sm_17) { total += 3 + sm_17.EstimateOmniBufMinSize(depth + 1); if (total > 16_383) return 16_384; }
+        if (this.Nested is { } sm_18) { total += 3 + sm_18.EstimateOmniBufMinSize(depth + 1); if (total > 16_383) return 16_384; }
         if (this.ChoiceCase == ChoiceOneofCase.OneofStr) total += this.OneofStr?.Length ?? 0;
-        if (this.ChoiceCase == ChoiceOneofCase.OneofChild && this.OneofChild is { } om_22) total += 3 + om_22.EstimateOmniBufMinSize(depth + 1);
-        if (this.ChoiceCase == ChoiceOneofCase.OneofDelim && this.OneofDelim is { } om_23) total += 3 + om_23.EstimateOmniBufMinSize(depth + 1);
+        if (this.ChoiceCase == ChoiceOneofCase.OneofChild && this.OneofChild is { } om_22) { total += 3 + om_22.EstimateOmniBufMinSize(depth + 1); if (total > 16_383) return 16_384; }
+        if (this.ChoiceCase == ChoiceOneofCase.OneofDelim && this.OneofDelim is { } om_23) { total += 3 + om_23.EstimateOmniBufMinSize(depth + 1); if (total > 16_383) return 16_384; }
         return total;
     }
 
@@ -867,98 +880,182 @@ public sealed partial class Ed2023Record
         EncodeOmniBufBody(encoder, options.Deterministic, 0);
     }
 
-    internal void EncodeOmniBufBody(OmniBufEncoder encoder, bool deterministic, int depth = 0)
+    internal void EncodeOmniBufBody(OmniBufEncoder encoder, bool deterministic, int depth = 0, bool knownSmall = false)
     {
         if (depth > OmniBufConstants.MaxNestingDepth)
         {
-            throw new OmniBufException($"omnibuf: encode nesting depth {depth} exceeds maximum {OmniBufConstants.MaxNestingDepth}");
+            OmniBufEncoder.ThrowMaxDepthExceeded(depth);
         }
         if (this.HasExpI32)
         {
-            encoder.WriteSintField(1u, this.ExpI32);
+            encoder.WriteSintFieldTag1(0x23, this.ExpI32);
         }
         if (this.HasExpDbl)
         {
-            encoder.WriteFloat64Field(2u, this.ExpDbl);
+            encoder.WriteFloat64FieldTag1(0x53, this.ExpDbl);
         }
         if (this.HasExpBool)
         {
-            encoder.WriteBoolField(3u, this.ExpBool);
+            encoder.WriteBoolFieldTag1(0x65, this.ExpBool);
         }
         if (this.HasExpStr)
         {
-            encoder.WriteStringField(4u, this.ExpStr);
+            encoder.WriteStringFieldTag1(0x95, this.ExpStr);
         }
         if (this.HasExpBytes)
         {
-            encoder.WriteBytesField(5u, this.ExpBytes.Span);
+            encoder.WriteBytesFieldTag1(0xB7, this.ExpBytes.Span);
         }
         if (this.HasExpStatus)
         {
-            encoder.WriteSintField(6u, (int)this.ExpStatus);
+            encoder.WriteSintFieldTag1(0xC3, (int)this.ExpStatus);
         }
-        encoder.WriteSintField(7u, this.ImpI32);
-        encoder.WriteBoolField(8u, this.ImpBool);
-        encoder.WriteStringField(9u, this.ImpStr);
+        encoder.WriteSintFieldTag1(0xE3, this.ImpI32);
+        encoder.WriteBoolFieldTag2(0x020A, this.ImpBool);
+        encoder.WriteStringFieldTag2(0x026A, this.ImpStr);
         if (depth + 1 > OmniBufConstants.MaxNestingDepth)
         {
-            throw new OmniBufException($"omnibuf: WireArray encode depth {depth + 1} exceeds maximum {OmniBufConstants.MaxNestingDepth}");
+            OmniBufEncoder.ThrowMaxDepthExceeded(depth + 1);
         }
-        encoder.BeginArrayField(10u, OmniBufWireType.Sint, this.RepPacked.Count);
-        for (int i = 0; i < this.RepPacked.Count; i++)
+        var list_10 = this.RepPacked;
+        int count_10 = list_10.Count;
+        encoder.BeginArrayFieldTag2(0x02B6, OmniBufWireType.Sint, count_10);
+        for (int i = 0; i < count_10; i++)
         {
-            encoder.WriteSintValue(this.RepPacked[i]);
+            encoder.WriteSintValue(list_10[i]);
         }
         encoder.EndArray();
         if (depth + 1 > OmniBufConstants.MaxNestingDepth)
         {
-            throw new OmniBufException($"omnibuf: WireArray encode depth {depth + 1} exceeds maximum {OmniBufConstants.MaxNestingDepth}");
+            OmniBufEncoder.ThrowMaxDepthExceeded(depth + 1);
         }
-        encoder.BeginArrayField(11u, OmniBufWireType.Sint, this.RepExpanded.Count);
-        for (int i = 0; i < this.RepExpanded.Count; i++)
+        var list_11 = this.RepExpanded;
+        int count_11 = list_11.Count;
+        encoder.BeginArrayFieldTag2(0x02F6, OmniBufWireType.Sint, count_11);
+        for (int i = 0; i < count_11; i++)
         {
-            encoder.WriteSintValue(this.RepExpanded[i]);
+            encoder.WriteSintValue(list_11[i]);
         }
         encoder.EndArray();
         if (depth + 1 > OmniBufConstants.MaxNestingDepth)
         {
-            throw new OmniBufException($"omnibuf: WireArray encode depth {depth + 1} exceeds maximum {OmniBufConstants.MaxNestingDepth}");
+            OmniBufEncoder.ThrowMaxDepthExceeded(depth + 1);
         }
+        var list_12 = this.RepChildLen;
+        int count_12 = list_12.Count;
         int arrMin_12 = 2;
-        for (int i = 0; i < this.RepChildLen.Count; i++) arrMin_12 += 2 + (this.RepChildLen[i]?.EstimateOmniBufMinSize(0) ?? 0);
-        encoder.BeginArrayField(12u, OmniBufWireType.SubMsg, this.RepChildLen.Count, arrMin_12);
-        for (int i = 0; i < this.RepChildLen.Count; i++)
+        bool childKnownSmall_12 = knownSmall;
+        if (!knownSmall && count_12 > 0)
         {
-            if (depth + 2 > OmniBufConstants.MaxNestingDepth)
+            if (count_12 > 8191)
             {
-                throw new OmniBufException($"omnibuf: encode nesting depth {depth + 2} exceeds maximum {OmniBufConstants.MaxNestingDepth}");
+                arrMin_12 = 16_384;
             }
-            encoder.BeginContainer(this.RepChildLen[i]?.EstimateOmniBufMinSize(0) ?? 0);
-            this.RepChildLen[i]?.EncodeOmniBufBody(encoder, deterministic, depth + 2);
-            encoder.EndContainer();
+            else
+            {
+                bool anyLarge_12 = false;
+                for (int i = 0; i < count_12; i++)
+                {
+                    int elemMin = list_12[i]?.EstimateOmniBufMinSize(0) ?? 0;
+                    if (elemMin > 16_383)
+                    {
+                        anyLarge_12 = true;
+                        arrMin_12 = 16_384;
+                        break;
+                    }
+                    arrMin_12 += 2 + elemMin;
+                }
+                childKnownSmall_12 = !anyLarge_12;
+            }
+        }
+        encoder.BeginArrayFieldTag2(0x0336, OmniBufWireType.SubMsg, count_12, arrMin_12);
+        if (count_12 > 0)
+        {
+            if (depth + 2 > OmniBufConstants.MaxNestingDepth) OmniBufEncoder.ThrowMaxDepthExceeded(depth + 2);
+            int childDepth_12 = depth + 2;
+            if (childKnownSmall_12)
+            {
+                for (int i = 0; i < count_12; i++)
+                {
+                    encoder.BeginContainer();
+                    list_12[i]?.EncodeOmniBufBody(encoder, deterministic, childDepth_12, knownSmall: true);
+                    encoder.EndContainer();
+                }
+            }
+            else
+            {
+                for (int i = 0; i < count_12; i++)
+                {
+                    var item = list_12[i];
+                    int elemMin = item?.EstimateOmniBufMinSize(0) ?? 0;
+                    encoder.BeginContainer(elemMin);
+                    item?.EncodeOmniBufBody(encoder, deterministic, childDepth_12, knownSmall: elemMin <= 16_383);
+                    encoder.EndContainer();
+                }
+            }
         }
         encoder.EndArray();
         if (depth + 1 > OmniBufConstants.MaxNestingDepth)
         {
-            throw new OmniBufException($"omnibuf: WireArray encode depth {depth + 1} exceeds maximum {OmniBufConstants.MaxNestingDepth}");
+            OmniBufEncoder.ThrowMaxDepthExceeded(depth + 1);
         }
+        var list_13 = this.RepChildDelim;
+        int count_13 = list_13.Count;
         int arrMin_13 = 2;
-        for (int i = 0; i < this.RepChildDelim.Count; i++) arrMin_13 += 2 + (this.RepChildDelim[i]?.EstimateOmniBufMinSize(0) ?? 0);
-        encoder.BeginArrayField(13u, OmniBufWireType.SubMsg, this.RepChildDelim.Count, arrMin_13);
-        for (int i = 0; i < this.RepChildDelim.Count; i++)
+        bool childKnownSmall_13 = knownSmall;
+        if (!knownSmall && count_13 > 0)
         {
-            if (depth + 2 > OmniBufConstants.MaxNestingDepth)
+            if (count_13 > 8191)
             {
-                throw new OmniBufException($"omnibuf: encode nesting depth {depth + 2} exceeds maximum {OmniBufConstants.MaxNestingDepth}");
+                arrMin_13 = 16_384;
             }
-            encoder.BeginContainer(this.RepChildDelim[i]?.EstimateOmniBufMinSize(0) ?? 0);
-            this.RepChildDelim[i]?.EncodeOmniBufBody(encoder, deterministic, depth + 2);
-            encoder.EndContainer();
+            else
+            {
+                bool anyLarge_13 = false;
+                for (int i = 0; i < count_13; i++)
+                {
+                    int elemMin = list_13[i]?.EstimateOmniBufMinSize(0) ?? 0;
+                    if (elemMin > 16_383)
+                    {
+                        anyLarge_13 = true;
+                        arrMin_13 = 16_384;
+                        break;
+                    }
+                    arrMin_13 += 2 + elemMin;
+                }
+                childKnownSmall_13 = !anyLarge_13;
+            }
+        }
+        encoder.BeginArrayFieldTag2(0x0376, OmniBufWireType.SubMsg, count_13, arrMin_13);
+        if (count_13 > 0)
+        {
+            if (depth + 2 > OmniBufConstants.MaxNestingDepth) OmniBufEncoder.ThrowMaxDepthExceeded(depth + 2);
+            int childDepth_13 = depth + 2;
+            if (childKnownSmall_13)
+            {
+                for (int i = 0; i < count_13; i++)
+                {
+                    encoder.BeginContainer();
+                    list_13[i]?.EncodeOmniBufBody(encoder, deterministic, childDepth_13, knownSmall: true);
+                    encoder.EndContainer();
+                }
+            }
+            else
+            {
+                for (int i = 0; i < count_13; i++)
+                {
+                    var item = list_13[i];
+                    int elemMin = item?.EstimateOmniBufMinSize(0) ?? 0;
+                    encoder.BeginContainer(elemMin);
+                    item?.EncodeOmniBufBody(encoder, deterministic, childDepth_13, knownSmall: elemMin <= 16_383);
+                    encoder.EndContainer();
+                }
+            }
         }
         encoder.EndArray();
         if (depth + 1 > OmniBufConstants.MaxNestingDepth)
         {
-            throw new OmniBufException($"omnibuf: WireMap encode depth {depth + 1} exceeds maximum {OmniBufConstants.MaxNestingDepth}");
+            OmniBufEncoder.ThrowMaxDepthExceeded(depth + 1);
         }
         encoder.BeginMapField(14u, OmniBufWireType.String, OmniBufWireType.Sint, this.MapStrI32.Count);
         if (this.MapStrI32.Count > 0)
@@ -987,7 +1084,7 @@ public sealed partial class Ed2023Record
         encoder.EndMap();
         if (depth + 1 > OmniBufConstants.MaxNestingDepth)
         {
-            throw new OmniBufException($"omnibuf: WireMap encode depth {depth + 1} exceeds maximum {OmniBufConstants.MaxNestingDepth}");
+            OmniBufEncoder.ThrowMaxDepthExceeded(depth + 1);
         }
         encoder.BeginMapField(15u, OmniBufWireType.String, OmniBufWireType.SubMsg, this.MapStrChild.Count);
         if (this.MapStrChild.Count > 0)
@@ -1028,64 +1125,54 @@ public sealed partial class Ed2023Record
         encoder.EndMap();
         if (this.ChildLen is { } msg_16)
         {
-            if (depth + 1 > OmniBufConstants.MaxNestingDepth)
-            {
-                throw new OmniBufException($"omnibuf: encode nesting depth {depth + 1} exceeds maximum {OmniBufConstants.MaxNestingDepth}");
-            }
-            encoder.BeginSubMsgField(16u, msg_16.EstimateOmniBufMinSize(0));
-            msg_16.EncodeOmniBufBody(encoder, deterministic, depth + 1);
+            if (depth + 1 > OmniBufConstants.MaxNestingDepth) OmniBufEncoder.ThrowMaxDepthExceeded(depth + 1);
+            int subMin_16 = knownSmall ? 0 : msg_16.EstimateOmniBufMinSize(0);
+            encoder.BeginSubMsgFieldTag2(0x0432, subMin_16);
+            msg_16.EncodeOmniBufBody(encoder, deterministic, depth + 1, knownSmall: knownSmall || subMin_16 <= 16_383);
             encoder.EndSubMsg();
         }
         if (this.ChildDelim is { } msg_17)
         {
-            if (depth + 1 > OmniBufConstants.MaxNestingDepth)
-            {
-                throw new OmniBufException($"omnibuf: encode nesting depth {depth + 1} exceeds maximum {OmniBufConstants.MaxNestingDepth}");
-            }
-            encoder.BeginSubMsgField(17u, msg_17.EstimateOmniBufMinSize(0));
-            msg_17.EncodeOmniBufBody(encoder, deterministic, depth + 1);
+            if (depth + 1 > OmniBufConstants.MaxNestingDepth) OmniBufEncoder.ThrowMaxDepthExceeded(depth + 1);
+            int subMin_17 = knownSmall ? 0 : msg_17.EstimateOmniBufMinSize(0);
+            encoder.BeginSubMsgFieldTag2(0x0472, subMin_17);
+            msg_17.EncodeOmniBufBody(encoder, deterministic, depth + 1, knownSmall: knownSmall || subMin_17 <= 16_383);
             encoder.EndSubMsg();
         }
         if (this.Nested is { } msg_18)
         {
-            if (depth + 1 > OmniBufConstants.MaxNestingDepth)
-            {
-                throw new OmniBufException($"omnibuf: encode nesting depth {depth + 1} exceeds maximum {OmniBufConstants.MaxNestingDepth}");
-            }
-            encoder.BeginSubMsgField(18u, msg_18.EstimateOmniBufMinSize(0));
-            msg_18.EncodeOmniBufBody(encoder, deterministic, depth + 1);
+            if (depth + 1 > OmniBufConstants.MaxNestingDepth) OmniBufEncoder.ThrowMaxDepthExceeded(depth + 1);
+            int subMin_18 = knownSmall ? 0 : msg_18.EstimateOmniBufMinSize(0);
+            encoder.BeginSubMsgFieldTag2(0x04B2, subMin_18);
+            msg_18.EncodeOmniBufBody(encoder, deterministic, depth + 1, knownSmall: knownSmall || subMin_18 <= 16_383);
             encoder.EndSubMsg();
         }
         if (this.ChoiceCase == ChoiceOneofCase.OneofI32)
         {
-            encoder.WriteSintField(19u, this.OneofI32);
+            encoder.WriteSintFieldTag2(0x04C6, this.OneofI32);
         }
         if (this.ChoiceCase == ChoiceOneofCase.OneofBool)
         {
-            encoder.WriteBoolField(20u, this.OneofBool);
+            encoder.WriteBoolFieldTag2(0x050A, this.OneofBool);
         }
         if (this.ChoiceCase == ChoiceOneofCase.OneofStr)
         {
-            encoder.WriteStringField(21u, this.OneofStr);
+            encoder.WriteStringFieldTag2(0x056A, this.OneofStr);
         }
         if (this.ChoiceCase == ChoiceOneofCase.OneofChild)
         {
-            if (depth + 1 > OmniBufConstants.MaxNestingDepth)
-            {
-                throw new OmniBufException($"omnibuf: encode nesting depth {depth + 1} exceeds maximum {OmniBufConstants.MaxNestingDepth}");
-            }
-            encoder.BeginSubMsgField(22u);
-            this.OneofChild?.EncodeOmniBufBody(encoder, deterministic, depth + 1);
+            if (depth + 1 > OmniBufConstants.MaxNestingDepth) OmniBufEncoder.ThrowMaxDepthExceeded(depth + 1);
+            int subMin_22 = knownSmall ? 0 : (this.OneofChild?.EstimateOmniBufMinSize(0) ?? 0);
+            encoder.BeginSubMsgFieldTag2(0x05B2, subMin_22);
+            this.OneofChild?.EncodeOmniBufBody(encoder, deterministic, depth + 1, knownSmall: knownSmall || subMin_22 <= 16_383);
             encoder.EndSubMsg();
         }
         if (this.ChoiceCase == ChoiceOneofCase.OneofDelim)
         {
-            if (depth + 1 > OmniBufConstants.MaxNestingDepth)
-            {
-                throw new OmniBufException($"omnibuf: encode nesting depth {depth + 1} exceeds maximum {OmniBufConstants.MaxNestingDepth}");
-            }
-            encoder.BeginSubMsgField(23u);
-            this.OneofDelim?.EncodeOmniBufBody(encoder, deterministic, depth + 1);
+            if (depth + 1 > OmniBufConstants.MaxNestingDepth) OmniBufEncoder.ThrowMaxDepthExceeded(depth + 1);
+            int subMin_23 = knownSmall ? 0 : (this.OneofDelim?.EstimateOmniBufMinSize(0) ?? 0);
+            encoder.BeginSubMsgFieldTag2(0x05F2, subMin_23);
+            this.OneofDelim?.EncodeOmniBufBody(encoder, deterministic, depth + 1, knownSmall: knownSmall || subMin_23 <= 16_383);
             encoder.EndSubMsg();
         }
     }
@@ -1661,10 +1748,10 @@ public sealed partial class Ed2023Record
                 }
             }
 
+            [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
             internal int EstimateOmniBufMinSize(int depth = 0)
             {
-                if (depth > 8) return 0;
-                int total = 0;
+                int total = 2;
                 total += this.Note?.Length ?? 0;
                 return total;
             }
@@ -1686,17 +1773,18 @@ public sealed partial class Ed2023Record
                 EncodeOmniBufBody(encoder, options.Deterministic, 0);
             }
 
-            internal void EncodeOmniBufBody(OmniBufEncoder encoder, bool deterministic, int depth = 0)
+            [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
+            internal void EncodeOmniBufBody(OmniBufEncoder encoder, bool deterministic, int depth = 0, bool knownSmall = false)
             {
                 if (depth > OmniBufConstants.MaxNestingDepth)
                 {
-                    throw new OmniBufException($"omnibuf: encode nesting depth {depth} exceeds maximum {OmniBufConstants.MaxNestingDepth}");
+                    OmniBufEncoder.ThrowMaxDepthExceeded(depth);
                 }
                 if (this.HasCode)
                 {
-                    encoder.WriteSintField(1u, this.Code);
+                    encoder.WriteSintFieldTag1(0x23, this.Code);
                 }
-                encoder.WriteStringField(2u, this.Note);
+                encoder.WriteStringFieldTag1(0x55, this.Note);
             }
 
             private readonly struct OmniBufFreshDecoder : IOmniBufFreshDecoder<global::OmniBuf.Tests.Editions2023.Ed2023Record.Types.NestedDetail>
@@ -1727,10 +1815,6 @@ public sealed partial class Ed2023Record
             [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
             internal void DecodeOmniBufFresh(OmniBufSpanReader rd, int depth, int maxDepth)
             {
-                if (depth > maxDepth)
-                {
-                    OmniBufDecoder.ThrowMaxDepthExceeded(depth, maxDepth);
-                }
                 if (rd.MatchTag1(0x23))
                 {
                     this.Code = (int)OmniBufConstants.ZigZagDecode64(rd.ReadVarint());
@@ -1833,7 +1917,7 @@ public sealed partial class Ed2023Record
             {
                 long[]? idx = System.Threading.Volatile.Read(ref _fieldIndex);
                 if (idx is not null) return idx;
-                if (System.Threading.Volatile.Read(ref _readCount) == 0) { System.Threading.Volatile.Write(ref _readCount, (byte)1); return null; }
+                if (_readCount == 0) { _readCount = 1; return null; }
                 long[] built = OmniBufOpaque.BuildFieldIndex(_raw, MaxIndexedField);
                 System.Threading.Volatile.Write(ref _fieldIndex, built);
                 return built;
@@ -2035,13 +2119,13 @@ public sealed partial class Ed2023Record
                     {
                         if (d.present_Code)
                         {
-                            encoder.WriteSintField(1u, d.f_Code!);
+                            encoder.WriteSintFieldTag1(0x23, d.f_Code!);
                         }
                         break;
                     }
                     case 2u:
                     {
-                        encoder.WriteStringField(2u, d.f_Note!);
+                        encoder.WriteStringFieldTag1(0x55, d.f_Note!);
                         break;
                     }
                 }
@@ -2159,7 +2243,7 @@ public sealed class OpaqueEd2023Record
     {
         long[]? idx = System.Threading.Volatile.Read(ref _fieldIndex);
         if (idx is not null) return idx;
-        if (System.Threading.Volatile.Read(ref _readCount) == 0) { System.Threading.Volatile.Write(ref _readCount, (byte)1); return null; }
+        if (_readCount == 0) { _readCount = 1; return null; }
         long[] built = OmniBufOpaque.BuildFieldIndex(_raw, MaxIndexedField);
         System.Threading.Volatile.Write(ref _fieldIndex, built);
         return built;
@@ -2337,7 +2421,7 @@ public sealed class OpaqueEd2023Record
 
     public bool ExpBool
     {
-        get => IsDirty(3u) ? (_dirty!.present_ExpBool ? _dirty.f_ExpBool! : false) : (GetOrBuildIndex() is { } idx ? (OmniBufOpaque.TryReadBoolIndexed(idx, _raw, 3u, out bool vi) && vi) : (OmniBufOpaque.TryReadBool(_raw, 3u, out bool v) && v));
+        get => IsDirty(3u) ? (_dirty!.present_ExpBool ? _dirty.f_ExpBool! : false) : (GetOrBuildIndex() is { } idx ? (OmniBufOpaque.TryReadBoolIndexed(idx, _raw, 3u, out bool vi) ? vi : false) : (OmniBufOpaque.TryReadBool(_raw, 3u, out bool v) ? v : false));
         set
         {
             DirtyState d = EnsureDirty();
@@ -2382,7 +2466,7 @@ public sealed class OpaqueEd2023Record
             MarkDirty(5u);
         }
     }
-    public ReadOnlySpan<byte> GetExpBytesSpan() => (IsDirty(5u) ? (_dirty!.present_ExpBytes ? (_dirty.f_ExpBytes ?? Array.Empty<byte>()) : Array.Empty<byte>()) : (OmniBufOpaque.TryReadBytesSpan(_raw, 5u, out ReadOnlySpan<byte> sp) ? sp : ReadOnlySpan<byte>.Empty));
+    public ReadOnlySpan<byte> GetExpBytesSpan() => IsDirty(5u) ? (_dirty!.present_ExpBytes ? (_dirty.f_ExpBytes ?? Array.Empty<byte>()).AsSpan() : ReadOnlySpan<byte>.Empty) : (OmniBufOpaque.TryReadBytesSpan(_raw, 5u, out ReadOnlySpan<byte> sp) ? sp : ReadOnlySpan<byte>.Empty);
     public bool HasExpBytes => IsDirty(5u) ? _dirty!.present_ExpBytes : OmniBufOpaque.LocateFieldMask(_raw, 5u, (ushort)(1 << (byte)OmniBufWireType.Bytes), out _, out _);
     public void ClearExpBytes()
     {
@@ -2392,7 +2476,7 @@ public sealed class OpaqueEd2023Record
 
     public global::OmniBuf.Tests.Editions2023.Ed2023Status ExpStatus
     {
-        get => IsDirty(6u) ? (_dirty!.present_ExpStatus ? _dirty.f_ExpStatus! : default(global::OmniBuf.Tests.Editions2023.Ed2023Status)) : (GetOrBuildIndex() is { } idx ? (OmniBufOpaque.TryReadSintIndexed(idx, _raw, 6u, out long vi) ? (global::OmniBuf.Tests.Editions2023.Ed2023Status)(int)vi : default) : (OmniBufOpaque.TryReadSint(_raw, 6u, out long v) ? (global::OmniBuf.Tests.Editions2023.Ed2023Status)(int)v : default));
+        get => IsDirty(6u) ? (_dirty!.present_ExpStatus ? _dirty.f_ExpStatus! : default(global::OmniBuf.Tests.Editions2023.Ed2023Status)) : (GetOrBuildIndex() is { } idx ? (OmniBufOpaque.TryReadSintIndexed(idx, _raw, 6u, out long vi) ? (global::OmniBuf.Tests.Editions2023.Ed2023Status)(int)vi : default(global::OmniBuf.Tests.Editions2023.Ed2023Status)) : (OmniBufOpaque.TryReadSint(_raw, 6u, out long v) ? (global::OmniBuf.Tests.Editions2023.Ed2023Status)(int)v : default(global::OmniBuf.Tests.Editions2023.Ed2023Status)));
         set
         {
             DirtyState d = EnsureDirty();
@@ -2416,7 +2500,7 @@ public sealed class OpaqueEd2023Record
 
     public bool ImpBool
     {
-        get => IsDirty(8u) ? _dirty!.f_ImpBool! : (GetOrBuildIndex() is { } idx ? (OmniBufOpaque.TryReadBoolIndexed(idx, _raw, 8u, out bool vi) && vi) : (OmniBufOpaque.TryReadBool(_raw, 8u, out bool v) && v));
+        get => IsDirty(8u) ? _dirty!.f_ImpBool! : (GetOrBuildIndex() is { } idx ? (OmniBufOpaque.TryReadBoolIndexed(idx, _raw, 8u, out bool vi) ? vi : false) : (OmniBufOpaque.TryReadBool(_raw, 8u, out bool v) ? v : false));
         set { EnsureDirty().f_ImpBool = value; MarkDirty(8u); }
     }
 
@@ -2683,7 +2767,7 @@ public sealed class OpaqueEd2023Record
 
     public bool OneofBool
     {
-        get => GetActiveChoiceField() != 20u ? false : (IsDirty(20u) ? _dirty!.f_OneofBool! : (GetOrBuildIndex() is { } idx ? (OmniBufOpaque.TryReadBoolIndexed(idx, _raw, 20u, out bool vi) && vi) : (OmniBufOpaque.TryReadBool(_raw, 20u, out bool v) && v)));
+        get => GetActiveChoiceField() != 20u ? false : (IsDirty(20u) ? _dirty!.f_OneofBool! : (GetOrBuildIndex() is { } idx ? (OmniBufOpaque.TryReadBoolIndexed(idx, _raw, 20u, out bool vi) ? vi : false) : (OmniBufOpaque.TryReadBool(_raw, 20u, out bool v) ? v : false)));
         set
         {
             DirtyState d = EnsureDirty();
@@ -2984,7 +3068,7 @@ public sealed class OpaqueEd2023Record
             {
                 if (d.present_ExpI32)
                 {
-                    encoder.WriteSintField(1u, d.f_ExpI32!);
+                    encoder.WriteSintFieldTag1(0x23, d.f_ExpI32!);
                 }
                 break;
             }
@@ -2992,7 +3076,7 @@ public sealed class OpaqueEd2023Record
             {
                 if (d.present_ExpDbl)
                 {
-                    encoder.WriteFloat64Field(2u, d.f_ExpDbl!);
+                    encoder.WriteFloat64FieldTag1(0x53, d.f_ExpDbl!);
                 }
                 break;
             }
@@ -3000,7 +3084,7 @@ public sealed class OpaqueEd2023Record
             {
                 if (d.present_ExpBool)
                 {
-                    encoder.WriteBoolField(3u, d.f_ExpBool!);
+                    encoder.WriteBoolFieldTag1(0x65, d.f_ExpBool!);
                 }
                 break;
             }
@@ -3008,7 +3092,7 @@ public sealed class OpaqueEd2023Record
             {
                 if (d.present_ExpStr)
                 {
-                    encoder.WriteStringField(4u, d.f_ExpStr!);
+                    encoder.WriteStringFieldTag1(0x95, d.f_ExpStr!);
                 }
                 break;
             }
@@ -3024,23 +3108,23 @@ public sealed class OpaqueEd2023Record
             {
                 if (d.present_ExpStatus)
                 {
-                    encoder.WriteSintField(6u, (int)d.f_ExpStatus!);
+                    encoder.WriteSintFieldTag1(0xC3, (int)d.f_ExpStatus!);
                 }
                 break;
             }
             case 7u:
             {
-                encoder.WriteSintField(7u, d.f_ImpI32!);
+                encoder.WriteSintFieldTag1(0xE3, d.f_ImpI32!);
                 break;
             }
             case 8u:
             {
-                encoder.WriteBoolField(8u, d.f_ImpBool!);
+                encoder.WriteBoolFieldTag2(0x020A, d.f_ImpBool!);
                 break;
             }
             case 9u:
             {
-                encoder.WriteStringField(9u, d.f_ImpStr!);
+                encoder.WriteStringFieldTag2(0x026A, d.f_ImpStr!);
                 break;
             }
             case 10u:
@@ -3098,7 +3182,7 @@ public sealed class OpaqueEd2023Record
                         {
                             throw new OmniBufException($"omnibuf: nesting depth {depth + 2} exceeds maximum {OmniBufConstants.MaxNestingDepth}");
                         }
-                        encoder.BeginContainer();
+                        encoder.BeginContainer(list[i]?.RawSpan.Length ?? 0);
                         if (list[i] is not null)
                         {
                             list[i].SpliceBodyInto(encoder, deterministic, validate, depth + 2);
@@ -3126,7 +3210,7 @@ public sealed class OpaqueEd2023Record
                         {
                             throw new OmniBufException($"omnibuf: nesting depth {depth + 2} exceeds maximum {OmniBufConstants.MaxNestingDepth}");
                         }
-                        encoder.BeginContainer();
+                        encoder.BeginContainer(list[i]?.RawSpan.Length ?? 0);
                         if (list[i] is not null)
                         {
                             list[i].SpliceBodyInto(encoder, deterministic, validate, depth + 2);
@@ -3196,7 +3280,7 @@ public sealed class OpaqueEd2023Record
                             {
                                 throw new OmniBufException($"omnibuf: nesting depth {depth + 2} exceeds maximum {OmniBufConstants.MaxNestingDepth}");
                             }
-                            encoder.BeginContainer();
+                            encoder.BeginContainer(v?.RawSpan.Length ?? 0);
                             if (v is not null)
                             {
                                 v.SpliceBodyInto(encoder, deterministic, validate, depth + 2);
@@ -3213,7 +3297,7 @@ public sealed class OpaqueEd2023Record
                             {
                                 throw new OmniBufException($"omnibuf: nesting depth {depth + 2} exceeds maximum {OmniBufConstants.MaxNestingDepth}");
                             }
-                            encoder.BeginContainer();
+                            encoder.BeginContainer(kv.Value?.RawSpan.Length ?? 0);
                             if (kv.Value is not null)
                             {
                                 kv.Value.SpliceBodyInto(encoder, deterministic, validate, depth + 2);
@@ -3233,7 +3317,7 @@ public sealed class OpaqueEd2023Record
                     {
                         throw new OmniBufException($"omnibuf: nesting depth {depth + 1} exceeds maximum {OmniBufConstants.MaxNestingDepth}");
                     }
-                    encoder.BeginSubMsgField(16u);
+                    encoder.BeginSubMsgFieldTag2(0x0432, d.f_ChildLen!.RawSpan.Length);
                     d.f_ChildLen!.SpliceBodyInto(encoder, deterministic, validate, depth + 1);
                     encoder.EndSubMsg();
                 }
@@ -3247,7 +3331,7 @@ public sealed class OpaqueEd2023Record
                     {
                         throw new OmniBufException($"omnibuf: nesting depth {depth + 1} exceeds maximum {OmniBufConstants.MaxNestingDepth}");
                     }
-                    encoder.BeginSubMsgField(17u);
+                    encoder.BeginSubMsgFieldTag2(0x0472, d.f_ChildDelim!.RawSpan.Length);
                     d.f_ChildDelim!.SpliceBodyInto(encoder, deterministic, validate, depth + 1);
                     encoder.EndSubMsg();
                 }
@@ -3261,7 +3345,7 @@ public sealed class OpaqueEd2023Record
                     {
                         throw new OmniBufException($"omnibuf: nesting depth {depth + 1} exceeds maximum {OmniBufConstants.MaxNestingDepth}");
                     }
-                    encoder.BeginSubMsgField(18u);
+                    encoder.BeginSubMsgFieldTag2(0x04B2, d.f_Nested!.RawSpan.Length);
                     d.f_Nested!.SpliceBodyInto(encoder, deterministic, validate, depth + 1);
                     encoder.EndSubMsg();
                 }
@@ -3271,7 +3355,7 @@ public sealed class OpaqueEd2023Record
             {
                 if (d.present_OneofI32)
                 {
-                    encoder.WriteSintField(19u, d.f_OneofI32!);
+                    encoder.WriteSintFieldTag2(0x04C6, d.f_OneofI32!);
                 }
                 break;
             }
@@ -3279,7 +3363,7 @@ public sealed class OpaqueEd2023Record
             {
                 if (d.present_OneofBool)
                 {
-                    encoder.WriteBoolField(20u, d.f_OneofBool!);
+                    encoder.WriteBoolFieldTag2(0x050A, d.f_OneofBool!);
                 }
                 break;
             }
@@ -3287,7 +3371,7 @@ public sealed class OpaqueEd2023Record
             {
                 if (d.present_OneofStr)
                 {
-                    encoder.WriteStringField(21u, d.f_OneofStr!);
+                    encoder.WriteStringFieldTag2(0x056A, d.f_OneofStr!);
                 }
                 break;
             }
@@ -3299,7 +3383,7 @@ public sealed class OpaqueEd2023Record
                     {
                         throw new OmniBufException($"omnibuf: nesting depth {depth + 1} exceeds maximum {OmniBufConstants.MaxNestingDepth}");
                     }
-                    encoder.BeginSubMsgField(22u);
+                    encoder.BeginSubMsgFieldTag2(0x05B2, d.f_OneofChild!.RawSpan.Length);
                     d.f_OneofChild!.SpliceBodyInto(encoder, deterministic, validate, depth + 1);
                     encoder.EndSubMsg();
                 }
@@ -3313,7 +3397,7 @@ public sealed class OpaqueEd2023Record
                     {
                         throw new OmniBufException($"omnibuf: nesting depth {depth + 1} exceeds maximum {OmniBufConstants.MaxNestingDepth}");
                     }
-                    encoder.BeginSubMsgField(23u);
+                    encoder.BeginSubMsgFieldTag2(0x05F2, d.f_OneofDelim!.RawSpan.Length);
                     d.f_OneofDelim!.SpliceBodyInto(encoder, deterministic, validate, depth + 1);
                     encoder.EndSubMsg();
                 }
@@ -3338,13 +3422,13 @@ public readonly ref struct Ed2023RecordSpanView
 
     public int ExpI32 => OmniBufOpaque.TryReadSint(_raw, 1u, out long v) ? (int)v : 0;
     public double ExpDbl => OmniBufOpaque.TryReadFixed64(_raw, 2u, OmniBufWireType.Float64, out ulong v) ? BitConverter.UInt64BitsToDouble(v) : 0d;
-    public bool ExpBool => OmniBufOpaque.TryReadBool(_raw, 3u, out bool v) && v;
+    public bool ExpBool => OmniBufOpaque.TryReadBool(_raw, 3u, out bool v) ? v : false;
     public string ExpStr => OmniBufOpaque.TryReadString(_raw, 4u, out string s) ? s : string.Empty;
     public ReadOnlySpan<byte> GetExpStrUtf8Span() => OmniBufOpaque.TryReadStringSpan(_raw, 4u, out ReadOnlySpan<byte> b) ? b : ReadOnlySpan<byte>.Empty;
     public ReadOnlySpan<byte> ExpBytes => OmniBufOpaque.TryReadBytesSpan(_raw, 5u, out ReadOnlySpan<byte> b) ? b : ReadOnlySpan<byte>.Empty;
-    public global::OmniBuf.Tests.Editions2023.Ed2023Status ExpStatus => OmniBufOpaque.TryReadSint(_raw, 6u, out long v) ? (global::OmniBuf.Tests.Editions2023.Ed2023Status)(int)v : default;
+    public global::OmniBuf.Tests.Editions2023.Ed2023Status ExpStatus => OmniBufOpaque.TryReadSint(_raw, 6u, out long v) ? (global::OmniBuf.Tests.Editions2023.Ed2023Status)(int)v : default(global::OmniBuf.Tests.Editions2023.Ed2023Status);
     public int ImpI32 => OmniBufOpaque.TryReadSint(_raw, 7u, out long v) ? (int)v : 0;
-    public bool ImpBool => OmniBufOpaque.TryReadBool(_raw, 8u, out bool v) && v;
+    public bool ImpBool => OmniBufOpaque.TryReadBool(_raw, 8u, out bool v) ? v : false;
     public string ImpStr => OmniBufOpaque.TryReadString(_raw, 9u, out string s) ? s : string.Empty;
     public ReadOnlySpan<byte> GetImpStrUtf8Span() => OmniBufOpaque.TryReadStringSpan(_raw, 9u, out ReadOnlySpan<byte> b) ? b : ReadOnlySpan<byte>.Empty;
     public bool TryGetChildLen(out global::OmniBuf.Tests.Editions2023.Ed2023ChildSpanView view)
@@ -3378,7 +3462,7 @@ public readonly ref struct Ed2023RecordSpanView
         return false;
     }
     public int OneofI32 => OmniBufOpaque.LocateActiveOneof(_raw, s_oneof_Choice_fields, s_oneof_Choice_masks) != 19u ? 0 : (OmniBufOpaque.TryReadSint(_raw, 19u, out long v) ? (int)v : 0);
-    public bool OneofBool => OmniBufOpaque.LocateActiveOneof(_raw, s_oneof_Choice_fields, s_oneof_Choice_masks) != 20u ? false : (OmniBufOpaque.TryReadBool(_raw, 20u, out bool v) && v);
+    public bool OneofBool => OmniBufOpaque.LocateActiveOneof(_raw, s_oneof_Choice_fields, s_oneof_Choice_masks) != 20u ? false : (OmniBufOpaque.TryReadBool(_raw, 20u, out bool v) ? v : false);
     public string OneofStr => OmniBufOpaque.LocateActiveOneof(_raw, s_oneof_Choice_fields, s_oneof_Choice_masks) != 21u ? string.Empty : (OmniBufOpaque.TryReadString(_raw, 21u, out string s) ? s : string.Empty);
     public ReadOnlySpan<byte> GetOneofStrUtf8Span() => OmniBufOpaque.LocateActiveOneof(_raw, s_oneof_Choice_fields, s_oneof_Choice_masks) != 21u ? ReadOnlySpan<byte>.Empty : (OmniBufOpaque.TryReadStringSpan(_raw, 21u, out ReadOnlySpan<byte> b) ? b : ReadOnlySpan<byte>.Empty);
     public bool TryGetOneofChild(out global::OmniBuf.Tests.Editions2023.Ed2023ChildSpanView view)

@@ -1,0 +1,20 @@
+edition = "2023";
+
+package omnibuf.test.closedenum;
+
+option csharp_namespace = "OmniBuf.Tests.ClosedEnum";
+
+enum ImportedClosedZero {
+  option features.enum_type = CLOSED;
+
+  IMPORTED_CLOSED_ZERO_UNSPECIFIED = 0;
+  IMPORTED_CLOSED_ZERO_ON = 1;
+}
+
+enum ImportedClosedNonZero {
+  option features.enum_type = CLOSED;
+
+  IMPORTED_CLOSED_NON_ZERO_ALPHA = 5;
+  IMPORTED_CLOSED_NON_ZERO_BETA = 10;
+  IMPORTED_CLOSED_NON_ZERO_NEG = -3;
+}

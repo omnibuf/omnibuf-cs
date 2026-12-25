@@ -2615,7 +2615,7 @@ public sealed partial class OuterEnvelope
 
             public global::Omnibuf.Conformance.OuterEnvelope.Types.NestedMode Mode
             {
-                get => IsDirty(3u) ? _dirty!.f_Mode! : (GetOrBuildIndex() is { } idx ? (OmniBufOpaque.TryReadSintIndexed(idx, _raw, 3u, out long vi) ? (global::Omnibuf.Conformance.OuterEnvelope.Types.NestedMode)(int)vi : default) : (OmniBufOpaque.TryReadSint(_raw, 3u, out long v) ? (global::Omnibuf.Conformance.OuterEnvelope.Types.NestedMode)(int)v : default));
+                get => IsDirty(3u) ? _dirty!.f_Mode! : (GetOrBuildIndex() is { } idx ? (OmniBufOpaque.TryReadSintIndexed(idx, _raw, 3u, out long vi) ? (global::Omnibuf.Conformance.OuterEnvelope.Types.NestedMode)(int)vi : default(global::Omnibuf.Conformance.OuterEnvelope.Types.NestedMode)) : (OmniBufOpaque.TryReadSint(_raw, 3u, out long v) ? (global::Omnibuf.Conformance.OuterEnvelope.Types.NestedMode)(int)v : default(global::Omnibuf.Conformance.OuterEnvelope.Types.NestedMode)));
                 set { EnsureDirty().f_Mode = value; MarkDirty(3u); }
             }
 
@@ -2800,7 +2800,7 @@ public sealed partial class OuterEnvelope
             public uint Code => OmniBufOpaque.TryReadUint(_raw, 1u, out ulong v) ? (uint)v : 0u;
             public string Detail => OmniBufOpaque.TryReadString(_raw, 2u, out string s) ? s : string.Empty;
             public ReadOnlySpan<byte> GetDetailUtf8Span() => OmniBufOpaque.TryReadStringSpan(_raw, 2u, out ReadOnlySpan<byte> b) ? b : ReadOnlySpan<byte>.Empty;
-            public global::Omnibuf.Conformance.OuterEnvelope.Types.NestedMode Mode => OmniBufOpaque.TryReadSint(_raw, 3u, out long v) ? (global::Omnibuf.Conformance.OuterEnvelope.Types.NestedMode)(int)v : default;
+            public global::Omnibuf.Conformance.OuterEnvelope.Types.NestedMode Mode => OmniBufOpaque.TryReadSint(_raw, 3u, out long v) ? (global::Omnibuf.Conformance.OuterEnvelope.Types.NestedMode)(int)v : default(global::Omnibuf.Conformance.OuterEnvelope.Types.NestedMode);
         }
 
     }
@@ -3463,7 +3463,7 @@ public sealed class OpaqueOuterEnvelope
 
     public bool OptBool
     {
-        get => IsDirty(31u) ? (_dirty!.present_OptBool ? _dirty.f_OptBool! : false) : (GetOrBuildIndex() is { } idx ? (OmniBufOpaque.TryReadBoolIndexed(idx, _raw, 31u, out bool vi) && vi) : (OmniBufOpaque.TryReadBool(_raw, 31u, out bool v) && v));
+        get => IsDirty(31u) ? (_dirty!.present_OptBool ? _dirty.f_OptBool! : false) : (GetOrBuildIndex() is { } idx ? (OmniBufOpaque.TryReadBoolIndexed(idx, _raw, 31u, out bool vi) ? vi : false) : (OmniBufOpaque.TryReadBool(_raw, 31u, out bool v) ? v : false));
         set
         {
             DirtyState d = EnsureDirty();
@@ -3499,7 +3499,7 @@ public sealed class OpaqueOuterEnvelope
 
     public global::Omnibuf.Conformance.AdvancedStatus OptStatus
     {
-        get => IsDirty(33u) ? (_dirty!.present_OptStatus ? _dirty.f_OptStatus! : default(global::Omnibuf.Conformance.AdvancedStatus)) : (GetOrBuildIndex() is { } idx ? (OmniBufOpaque.TryReadSintIndexed(idx, _raw, 33u, out long vi) ? (global::Omnibuf.Conformance.AdvancedStatus)(int)vi : default) : (OmniBufOpaque.TryReadSint(_raw, 33u, out long v) ? (global::Omnibuf.Conformance.AdvancedStatus)(int)v : default));
+        get => IsDirty(33u) ? (_dirty!.present_OptStatus ? _dirty.f_OptStatus! : default(global::Omnibuf.Conformance.AdvancedStatus)) : (GetOrBuildIndex() is { } idx ? (OmniBufOpaque.TryReadSintIndexed(idx, _raw, 33u, out long vi) ? (global::Omnibuf.Conformance.AdvancedStatus)(int)vi : default(global::Omnibuf.Conformance.AdvancedStatus)) : (OmniBufOpaque.TryReadSint(_raw, 33u, out long v) ? (global::Omnibuf.Conformance.AdvancedStatus)(int)v : default(global::Omnibuf.Conformance.AdvancedStatus)));
         set
         {
             DirtyState d = EnsureDirty();
@@ -3607,7 +3607,7 @@ public sealed class OpaqueOuterEnvelope
 
     public bool CBool
     {
-        get => GetActiveChoiceField() != 37u ? false : (IsDirty(37u) ? _dirty!.f_CBool! : (GetOrBuildIndex() is { } idx ? (OmniBufOpaque.TryReadBoolIndexed(idx, _raw, 37u, out bool vi) && vi) : (OmniBufOpaque.TryReadBool(_raw, 37u, out bool v) && v)));
+        get => GetActiveChoiceField() != 37u ? false : (IsDirty(37u) ? _dirty!.f_CBool! : (GetOrBuildIndex() is { } idx ? (OmniBufOpaque.TryReadBoolIndexed(idx, _raw, 37u, out bool vi) ? vi : false) : (OmniBufOpaque.TryReadBool(_raw, 37u, out bool v) ? v : false)));
         set
         {
             DirtyState d = EnsureDirty();
@@ -3637,7 +3637,7 @@ public sealed class OpaqueOuterEnvelope
 
     public global::Omnibuf.Conformance.AdvancedStatus CStatus
     {
-        get => GetActiveChoiceField() != 38u ? default(global::Omnibuf.Conformance.AdvancedStatus) : (IsDirty(38u) ? _dirty!.f_CStatus! : (GetOrBuildIndex() is { } idx ? (OmniBufOpaque.TryReadSintIndexed(idx, _raw, 38u, out long vi) ? (global::Omnibuf.Conformance.AdvancedStatus)(int)vi : default) : (OmniBufOpaque.TryReadSint(_raw, 38u, out long v) ? (global::Omnibuf.Conformance.AdvancedStatus)(int)v : default)));
+        get => GetActiveChoiceField() != 38u ? default(global::Omnibuf.Conformance.AdvancedStatus) : (IsDirty(38u) ? _dirty!.f_CStatus! : (GetOrBuildIndex() is { } idx ? (OmniBufOpaque.TryReadSintIndexed(idx, _raw, 38u, out long vi) ? (global::Omnibuf.Conformance.AdvancedStatus)(int)vi : default(global::Omnibuf.Conformance.AdvancedStatus)) : (OmniBufOpaque.TryReadSint(_raw, 38u, out long v) ? (global::Omnibuf.Conformance.AdvancedStatus)(int)v : default(global::Omnibuf.Conformance.AdvancedStatus))));
         set
         {
             DirtyState d = EnsureDirty();
@@ -3762,7 +3762,7 @@ public sealed class OpaqueOuterEnvelope
 
     public bool Equals_
     {
-        get => IsDirty(44u) ? _dirty!.f_Equals_! : (GetOrBuildIndex() is { } idx ? (OmniBufOpaque.TryReadBoolIndexed(idx, _raw, 44u, out bool vi) && vi) : (OmniBufOpaque.TryReadBool(_raw, 44u, out bool v) && v));
+        get => IsDirty(44u) ? _dirty!.f_Equals_! : (GetOrBuildIndex() is { } idx ? (OmniBufOpaque.TryReadBoolIndexed(idx, _raw, 44u, out bool vi) ? vi : false) : (OmniBufOpaque.TryReadBool(_raw, 44u, out bool v) ? v : false));
         set { EnsureDirty().f_Equals_ = value; MarkDirty(44u); }
     }
 
@@ -5074,10 +5074,10 @@ public readonly ref struct OuterEnvelopeSpanView
     public ReadOnlySpan<byte> RawSpan => _raw;
 
     public int OptInt => OmniBufOpaque.TryReadSint(_raw, 30u, out long v) ? (int)v : 0;
-    public bool OptBool => OmniBufOpaque.TryReadBool(_raw, 31u, out bool v) && v;
+    public bool OptBool => OmniBufOpaque.TryReadBool(_raw, 31u, out bool v) ? v : false;
     public string OptStr => OmniBufOpaque.TryReadString(_raw, 32u, out string s) ? s : string.Empty;
     public ReadOnlySpan<byte> GetOptStrUtf8Span() => OmniBufOpaque.TryReadStringSpan(_raw, 32u, out ReadOnlySpan<byte> b) ? b : ReadOnlySpan<byte>.Empty;
-    public global::Omnibuf.Conformance.AdvancedStatus OptStatus => OmniBufOpaque.TryReadSint(_raw, 33u, out long v) ? (global::Omnibuf.Conformance.AdvancedStatus)(int)v : default;
+    public global::Omnibuf.Conformance.AdvancedStatus OptStatus => OmniBufOpaque.TryReadSint(_raw, 33u, out long v) ? (global::Omnibuf.Conformance.AdvancedStatus)(int)v : default(global::Omnibuf.Conformance.AdvancedStatus);
     public bool TryGetOptInner(out global::Omnibuf.Conformance.OuterEnvelope.Types.InnerPayloadSpanView view)
     {
         if (OmniBufOpaque.TryReadSubMsgSpan(_raw, 34u, out ReadOnlySpan<byte> sub))
@@ -5091,8 +5091,8 @@ public readonly ref struct OuterEnvelopeSpanView
     public int CInt => OmniBufOpaque.LocateActiveOneof(_raw, s_oneof_Choice_fields, s_oneof_Choice_masks) != 35u ? 0 : (OmniBufOpaque.TryReadSint(_raw, 35u, out long v) ? (int)v : 0);
     public string CStr => OmniBufOpaque.LocateActiveOneof(_raw, s_oneof_Choice_fields, s_oneof_Choice_masks) != 36u ? string.Empty : (OmniBufOpaque.TryReadString(_raw, 36u, out string s) ? s : string.Empty);
     public ReadOnlySpan<byte> GetCStrUtf8Span() => OmniBufOpaque.LocateActiveOneof(_raw, s_oneof_Choice_fields, s_oneof_Choice_masks) != 36u ? ReadOnlySpan<byte>.Empty : (OmniBufOpaque.TryReadStringSpan(_raw, 36u, out ReadOnlySpan<byte> b) ? b : ReadOnlySpan<byte>.Empty);
-    public bool CBool => OmniBufOpaque.LocateActiveOneof(_raw, s_oneof_Choice_fields, s_oneof_Choice_masks) != 37u ? false : (OmniBufOpaque.TryReadBool(_raw, 37u, out bool v) && v);
-    public global::Omnibuf.Conformance.AdvancedStatus CStatus => OmniBufOpaque.LocateActiveOneof(_raw, s_oneof_Choice_fields, s_oneof_Choice_masks) != 38u ? default(global::Omnibuf.Conformance.AdvancedStatus) : (OmniBufOpaque.TryReadSint(_raw, 38u, out long v) ? (global::Omnibuf.Conformance.AdvancedStatus)(int)v : default);
+    public bool CBool => OmniBufOpaque.LocateActiveOneof(_raw, s_oneof_Choice_fields, s_oneof_Choice_masks) != 37u ? false : (OmniBufOpaque.TryReadBool(_raw, 37u, out bool v) ? v : false);
+    public global::Omnibuf.Conformance.AdvancedStatus CStatus => OmniBufOpaque.LocateActiveOneof(_raw, s_oneof_Choice_fields, s_oneof_Choice_masks) != 38u ? default(global::Omnibuf.Conformance.AdvancedStatus) : (OmniBufOpaque.TryReadSint(_raw, 38u, out long v) ? (global::Omnibuf.Conformance.AdvancedStatus)(int)v : default(global::Omnibuf.Conformance.AdvancedStatus));
     public bool TryGetCMsg(out global::Omnibuf.Conformance.OuterEnvelope.Types.InnerPayloadSpanView view)
     {
         if (OmniBufOpaque.LocateActiveOneof(_raw, s_oneof_Choice_fields, s_oneof_Choice_masks) != 39u) { view = default; return false; }
@@ -5108,7 +5108,7 @@ public readonly ref struct OuterEnvelopeSpanView
     public ReadOnlySpan<byte> GetTypes_Utf8Span() => OmniBufOpaque.TryReadStringSpan(_raw, 41u, out ReadOnlySpan<byte> b) ? b : ReadOnlySpan<byte>.Empty;
     public int Descriptor_ => OmniBufOpaque.TryReadSint(_raw, 42u, out long v) ? (int)v : 0;
     public uint Parser_ => OmniBufOpaque.TryReadUint(_raw, 43u, out ulong v) ? (uint)v : 0u;
-    public bool Equals_ => OmniBufOpaque.TryReadBool(_raw, 44u, out bool v) && v;
+    public bool Equals_ => OmniBufOpaque.TryReadBool(_raw, 44u, out bool v) ? v : false;
     public string ToString_ => OmniBufOpaque.TryReadString(_raw, 45u, out string s) ? s : string.Empty;
     public ReadOnlySpan<byte> GetToString_Utf8Span() => OmniBufOpaque.TryReadStringSpan(_raw, 45u, out ReadOnlySpan<byte> b) ? b : ReadOnlySpan<byte>.Empty;
     public ulong GetHashCode_ => OmniBufOpaque.TryReadUint(_raw, 46u, out ulong v) ? v : 0UL;

@@ -945,7 +945,7 @@ public sealed class OpaqueNeighbor
 
     public bool Established
     {
-        get => IsDirty(4u) ? _dirty!.f_Established! : (GetOrBuildIndex() is { } idx ? (OmniBufOpaque.TryReadBoolIndexed(idx, _raw, 4u, out bool vi) && vi) : (OmniBufOpaque.TryReadBool(_raw, 4u, out bool v) && v));
+        get => IsDirty(4u) ? _dirty!.f_Established! : (GetOrBuildIndex() is { } idx ? (OmniBufOpaque.TryReadBoolIndexed(idx, _raw, 4u, out bool vi) ? vi : false) : (OmniBufOpaque.TryReadBool(_raw, 4u, out bool v) ? v : false));
         set { EnsureDirty().f_Established = value; MarkDirty(4u); }
     }
 
@@ -1136,7 +1136,7 @@ public readonly ref struct NeighborSpanView
     public string Router => OmniBufOpaque.TryReadString(_raw, 2u, out string s) ? s : string.Empty;
     public ReadOnlySpan<byte> GetRouterUtf8Span() => OmniBufOpaque.TryReadStringSpan(_raw, 2u, out ReadOnlySpan<byte> b) ? b : ReadOnlySpan<byte>.Empty;
     public uint LatencyUs => OmniBufOpaque.TryReadUint(_raw, 3u, out ulong v) ? (uint)v : 0u;
-    public bool Established => OmniBufOpaque.TryReadBool(_raw, 4u, out bool v) && v;
+    public bool Established => OmniBufOpaque.TryReadBool(_raw, 4u, out bool v) ? v : false;
 }
 
 public sealed partial class PeerUpdate
@@ -1880,7 +1880,7 @@ public sealed class OpaquePeerUpdate
 
     public bool Active
     {
-        get => IsDirty(3u) ? _dirty!.f_Active! : (GetOrBuildIndex() is { } idx ? (OmniBufOpaque.TryReadBoolIndexed(idx, _raw, 3u, out bool vi) && vi) : (OmniBufOpaque.TryReadBool(_raw, 3u, out bool v) && v));
+        get => IsDirty(3u) ? _dirty!.f_Active! : (GetOrBuildIndex() is { } idx ? (OmniBufOpaque.TryReadBoolIndexed(idx, _raw, 3u, out bool vi) ? vi : false) : (OmniBufOpaque.TryReadBool(_raw, 3u, out bool v) ? v : false));
         set { EnsureDirty().f_Active = value; MarkDirty(3u); }
     }
 
@@ -2293,7 +2293,7 @@ public readonly ref struct PeerUpdateSpanView
     public uint Asn => OmniBufOpaque.TryReadUint(_raw, 1u, out ulong v) ? (uint)v : 0u;
     public string RouterId => OmniBufOpaque.TryReadString(_raw, 2u, out string s) ? s : string.Empty;
     public ReadOnlySpan<byte> GetRouterIdUtf8Span() => OmniBufOpaque.TryReadStringSpan(_raw, 2u, out ReadOnlySpan<byte> b) ? b : ReadOnlySpan<byte>.Empty;
-    public bool Active => OmniBufOpaque.TryReadBool(_raw, 3u, out bool v) && v;
+    public bool Active => OmniBufOpaque.TryReadBool(_raw, 3u, out bool v) ? v : false;
     public ulong UptimeSec => OmniBufOpaque.TryReadUint(_raw, 4u, out ulong v) ? v : 0UL;
     public int RssiDbm => OmniBufOpaque.TryReadSint(_raw, 5u, out long v) ? (int)v : 0;
     public double CpuLoad => OmniBufOpaque.TryReadFixed64(_raw, 6u, OmniBufWireType.Float64, out ulong v) ? BitConverter.UInt64BitsToDouble(v) : 0d;

@@ -447,13 +447,13 @@ public sealed class OpaqueConformanceRequest
 
     public global::Omnibuf.Conformance.TestTier Tier
     {
-        get => IsDirty(3u) ? _dirty!.f_Tier! : (GetOrBuildIndex() is { } idx ? (OmniBufOpaque.TryReadSintIndexed(idx, _raw, 3u, out long vi) ? (global::Omnibuf.Conformance.TestTier)(int)vi : default) : (OmniBufOpaque.TryReadSint(_raw, 3u, out long v) ? (global::Omnibuf.Conformance.TestTier)(int)v : default));
+        get => IsDirty(3u) ? _dirty!.f_Tier! : (GetOrBuildIndex() is { } idx ? (OmniBufOpaque.TryReadSintIndexed(idx, _raw, 3u, out long vi) ? (global::Omnibuf.Conformance.TestTier)(int)vi : default(global::Omnibuf.Conformance.TestTier)) : (OmniBufOpaque.TryReadSint(_raw, 3u, out long v) ? (global::Omnibuf.Conformance.TestTier)(int)v : default(global::Omnibuf.Conformance.TestTier)));
         set { EnsureDirty().f_Tier = value; MarkDirty(3u); }
     }
 
     public global::Omnibuf.Conformance.WireFormat RequestedOutputFormat
     {
-        get => IsDirty(4u) ? _dirty!.f_RequestedOutputFormat! : (GetOrBuildIndex() is { } idx ? (OmniBufOpaque.TryReadSintIndexed(idx, _raw, 4u, out long vi) ? (global::Omnibuf.Conformance.WireFormat)(int)vi : default) : (OmniBufOpaque.TryReadSint(_raw, 4u, out long v) ? (global::Omnibuf.Conformance.WireFormat)(int)v : default));
+        get => IsDirty(4u) ? _dirty!.f_RequestedOutputFormat! : (GetOrBuildIndex() is { } idx ? (OmniBufOpaque.TryReadSintIndexed(idx, _raw, 4u, out long vi) ? (global::Omnibuf.Conformance.WireFormat)(int)vi : default(global::Omnibuf.Conformance.WireFormat)) : (OmniBufOpaque.TryReadSint(_raw, 4u, out long v) ? (global::Omnibuf.Conformance.WireFormat)(int)v : default(global::Omnibuf.Conformance.WireFormat)));
         set { EnsureDirty().f_RequestedOutputFormat = value; MarkDirty(4u); }
     }
 
@@ -462,7 +462,7 @@ public sealed class OpaqueConformanceRequest
         get => IsDirty(5u) ? (_dirty!.f_OmnibufPayload ?? Array.Empty<byte>()) : (GetOrBuildIndex() is { } idx ? (OmniBufOpaque.TryReadBytesIndexed(idx, _raw, 5u, out byte[] bi) ? bi : Array.Empty<byte>()) : (OmniBufOpaque.TryReadBytes(_raw, 5u, out byte[] b) ? b : Array.Empty<byte>()));
         set { EnsureDirty().f_OmnibufPayload = value ?? Array.Empty<byte>(); MarkDirty(5u); }
     }
-    public ReadOnlySpan<byte> GetOmnibufPayloadSpan() => (IsDirty(5u) ? (_dirty!.f_OmnibufPayload ?? Array.Empty<byte>()) : (OmniBufOpaque.TryReadBytesSpan(_raw, 5u, out ReadOnlySpan<byte> sp) ? sp : ReadOnlySpan<byte>.Empty));
+    public ReadOnlySpan<byte> GetOmnibufPayloadSpan() => IsDirty(5u) ? (_dirty!.f_OmnibufPayload ?? Array.Empty<byte>()).AsSpan() : (OmniBufOpaque.TryReadBytesSpan(_raw, 5u, out ReadOnlySpan<byte> sp) ? sp : ReadOnlySpan<byte>.Empty);
 
     public string JsonPayload
     {
@@ -472,19 +472,19 @@ public sealed class OpaqueConformanceRequest
 
     public bool SelfDescribing
     {
-        get => IsDirty(7u) ? _dirty!.f_SelfDescribing! : (GetOrBuildIndex() is { } idx ? (OmniBufOpaque.TryReadBoolIndexed(idx, _raw, 7u, out bool vi) && vi) : (OmniBufOpaque.TryReadBool(_raw, 7u, out bool v) && v));
+        get => IsDirty(7u) ? _dirty!.f_SelfDescribing! : (GetOrBuildIndex() is { } idx ? (OmniBufOpaque.TryReadBoolIndexed(idx, _raw, 7u, out bool vi) ? vi : false) : (OmniBufOpaque.TryReadBool(_raw, 7u, out bool v) ? v : false));
         set { EnsureDirty().f_SelfDescribing = value; MarkDirty(7u); }
     }
 
     public bool TestOpaqueSplice
     {
-        get => IsDirty(8u) ? _dirty!.f_TestOpaqueSplice! : (GetOrBuildIndex() is { } idx ? (OmniBufOpaque.TryReadBoolIndexed(idx, _raw, 8u, out bool vi) && vi) : (OmniBufOpaque.TryReadBool(_raw, 8u, out bool v) && v));
+        get => IsDirty(8u) ? _dirty!.f_TestOpaqueSplice! : (GetOrBuildIndex() is { } idx ? (OmniBufOpaque.TryReadBoolIndexed(idx, _raw, 8u, out bool vi) ? vi : false) : (OmniBufOpaque.TryReadBool(_raw, 8u, out bool v) ? v : false));
         set { EnsureDirty().f_TestOpaqueSplice = value; MarkDirty(8u); }
     }
 
     public bool TestOpaqueSpliceShrink
     {
-        get => IsDirty(9u) ? _dirty!.f_TestOpaqueSpliceShrink! : (GetOrBuildIndex() is { } idx ? (OmniBufOpaque.TryReadBoolIndexed(idx, _raw, 9u, out bool vi) && vi) : (OmniBufOpaque.TryReadBool(_raw, 9u, out bool v) && v));
+        get => IsDirty(9u) ? _dirty!.f_TestOpaqueSpliceShrink! : (GetOrBuildIndex() is { } idx ? (OmniBufOpaque.TryReadBoolIndexed(idx, _raw, 9u, out bool vi) ? vi : false) : (OmniBufOpaque.TryReadBool(_raw, 9u, out bool v) ? v : false));
         set { EnsureDirty().f_TestOpaqueSpliceShrink = value; MarkDirty(9u); }
     }
 
@@ -700,14 +700,14 @@ public readonly ref struct ConformanceRequestSpanView
     public ReadOnlySpan<byte> GetTestNameUtf8Span() => OmniBufOpaque.TryReadStringSpan(_raw, 1u, out ReadOnlySpan<byte> b) ? b : ReadOnlySpan<byte>.Empty;
     public string MessageType => OmniBufOpaque.TryReadString(_raw, 2u, out string s) ? s : string.Empty;
     public ReadOnlySpan<byte> GetMessageTypeUtf8Span() => OmniBufOpaque.TryReadStringSpan(_raw, 2u, out ReadOnlySpan<byte> b) ? b : ReadOnlySpan<byte>.Empty;
-    public global::Omnibuf.Conformance.TestTier Tier => OmniBufOpaque.TryReadSint(_raw, 3u, out long v) ? (global::Omnibuf.Conformance.TestTier)(int)v : default;
-    public global::Omnibuf.Conformance.WireFormat RequestedOutputFormat => OmniBufOpaque.TryReadSint(_raw, 4u, out long v) ? (global::Omnibuf.Conformance.WireFormat)(int)v : default;
+    public global::Omnibuf.Conformance.TestTier Tier => OmniBufOpaque.TryReadSint(_raw, 3u, out long v) ? (global::Omnibuf.Conformance.TestTier)(int)v : default(global::Omnibuf.Conformance.TestTier);
+    public global::Omnibuf.Conformance.WireFormat RequestedOutputFormat => OmniBufOpaque.TryReadSint(_raw, 4u, out long v) ? (global::Omnibuf.Conformance.WireFormat)(int)v : default(global::Omnibuf.Conformance.WireFormat);
     public ReadOnlySpan<byte> OmnibufPayload => OmniBufOpaque.TryReadBytesSpan(_raw, 5u, out ReadOnlySpan<byte> b) ? b : ReadOnlySpan<byte>.Empty;
     public string JsonPayload => OmniBufOpaque.TryReadString(_raw, 6u, out string s) ? s : string.Empty;
     public ReadOnlySpan<byte> GetJsonPayloadUtf8Span() => OmniBufOpaque.TryReadStringSpan(_raw, 6u, out ReadOnlySpan<byte> b) ? b : ReadOnlySpan<byte>.Empty;
-    public bool SelfDescribing => OmniBufOpaque.TryReadBool(_raw, 7u, out bool v) && v;
-    public bool TestOpaqueSplice => OmniBufOpaque.TryReadBool(_raw, 8u, out bool v) && v;
-    public bool TestOpaqueSpliceShrink => OmniBufOpaque.TryReadBool(_raw, 9u, out bool v) && v;
+    public bool SelfDescribing => OmniBufOpaque.TryReadBool(_raw, 7u, out bool v) ? v : false;
+    public bool TestOpaqueSplice => OmniBufOpaque.TryReadBool(_raw, 8u, out bool v) ? v : false;
+    public bool TestOpaqueSpliceShrink => OmniBufOpaque.TryReadBool(_raw, 9u, out bool v) ? v : false;
 }
 
 public sealed partial class ConformanceResponse
@@ -1091,7 +1091,7 @@ public sealed class OpaqueConformanceResponse
         get => IsDirty(5u) ? (_dirty!.f_OmnibufPayload ?? Array.Empty<byte>()) : (GetOrBuildIndex() is { } idx ? (OmniBufOpaque.TryReadBytesIndexed(idx, _raw, 5u, out byte[] bi) ? bi : Array.Empty<byte>()) : (OmniBufOpaque.TryReadBytes(_raw, 5u, out byte[] b) ? b : Array.Empty<byte>()));
         set { EnsureDirty().f_OmnibufPayload = value ?? Array.Empty<byte>(); MarkDirty(5u); }
     }
-    public ReadOnlySpan<byte> GetOmnibufPayloadSpan() => (IsDirty(5u) ? (_dirty!.f_OmnibufPayload ?? Array.Empty<byte>()) : (OmniBufOpaque.TryReadBytesSpan(_raw, 5u, out ReadOnlySpan<byte> sp) ? sp : ReadOnlySpan<byte>.Empty));
+    public ReadOnlySpan<byte> GetOmnibufPayloadSpan() => IsDirty(5u) ? (_dirty!.f_OmnibufPayload ?? Array.Empty<byte>()).AsSpan() : (OmniBufOpaque.TryReadBytesSpan(_raw, 5u, out ReadOnlySpan<byte> sp) ? sp : ReadOnlySpan<byte>.Empty);
 
     public string JsonPayload
     {
@@ -1642,7 +1642,7 @@ public sealed class OpaqueAllTypesSubMsg
 
     public bool Flag
     {
-        get => IsDirty(3u) ? _dirty!.f_Flag! : (GetOrBuildIndex() is { } idx ? (OmniBufOpaque.TryReadBoolIndexed(idx, _raw, 3u, out bool vi) && vi) : (OmniBufOpaque.TryReadBool(_raw, 3u, out bool v) && v));
+        get => IsDirty(3u) ? _dirty!.f_Flag! : (GetOrBuildIndex() is { } idx ? (OmniBufOpaque.TryReadBoolIndexed(idx, _raw, 3u, out bool vi) ? vi : false) : (OmniBufOpaque.TryReadBool(_raw, 3u, out bool v) ? v : false));
         set { EnsureDirty().f_Flag = value; MarkDirty(3u); }
     }
 
@@ -1838,7 +1838,7 @@ public readonly ref struct AllTypesSubMsgSpanView
     public uint Id => OmniBufOpaque.TryReadUint(_raw, 1u, out ulong v) ? (uint)v : 0u;
     public string Label => OmniBufOpaque.TryReadString(_raw, 2u, out string s) ? s : string.Empty;
     public ReadOnlySpan<byte> GetLabelUtf8Span() => OmniBufOpaque.TryReadStringSpan(_raw, 2u, out ReadOnlySpan<byte> b) ? b : ReadOnlySpan<byte>.Empty;
-    public bool Flag => OmniBufOpaque.TryReadBool(_raw, 3u, out bool v) && v;
+    public bool Flag => OmniBufOpaque.TryReadBool(_raw, 3u, out bool v) ? v : false;
     public long Score => OmniBufOpaque.TryReadSint(_raw, 4u, out long v) ? v : 0L;
 }
 
@@ -2619,7 +2619,7 @@ public sealed class OpaqueTestAllTypes
 
     public bool F5Bool
     {
-        get => IsDirty(5u) ? _dirty!.f_F5Bool! : (GetOrBuildIndex() is { } idx ? (OmniBufOpaque.TryReadBoolIndexed(idx, _raw, 5u, out bool vi) && vi) : (OmniBufOpaque.TryReadBool(_raw, 5u, out bool v) && v));
+        get => IsDirty(5u) ? _dirty!.f_F5Bool! : (GetOrBuildIndex() is { } idx ? (OmniBufOpaque.TryReadBoolIndexed(idx, _raw, 5u, out bool vi) ? vi : false) : (OmniBufOpaque.TryReadBool(_raw, 5u, out bool v) ? v : false));
         set { EnsureDirty().f_F5Bool = value; MarkDirty(5u); }
     }
 
@@ -2634,7 +2634,7 @@ public sealed class OpaqueTestAllTypes
         get => IsDirty(7u) ? (_dirty!.f_F7Bytes ?? Array.Empty<byte>()) : (GetOrBuildIndex() is { } idx ? (OmniBufOpaque.TryReadBytesIndexed(idx, _raw, 7u, out byte[] bi) ? bi : Array.Empty<byte>()) : (OmniBufOpaque.TryReadBytes(_raw, 7u, out byte[] b) ? b : Array.Empty<byte>()));
         set { EnsureDirty().f_F7Bytes = value ?? Array.Empty<byte>(); MarkDirty(7u); }
     }
-    public ReadOnlySpan<byte> GetF7BytesSpan() => (IsDirty(7u) ? (_dirty!.f_F7Bytes ?? Array.Empty<byte>()) : (OmniBufOpaque.TryReadBytesSpan(_raw, 7u, out ReadOnlySpan<byte> sp) ? sp : ReadOnlySpan<byte>.Empty));
+    public ReadOnlySpan<byte> GetF7BytesSpan() => IsDirty(7u) ? (_dirty!.f_F7Bytes ?? Array.Empty<byte>()).AsSpan() : (OmniBufOpaque.TryReadBytesSpan(_raw, 7u, out ReadOnlySpan<byte> sp) ? sp : ReadOnlySpan<byte>.Empty);
 
     public global::Omnibuf.Conformance.OpaqueAllTypesSubMsg? F8SubMsg
     {
@@ -3112,7 +3112,7 @@ public readonly ref struct TestAllTypesSpanView
     public ulong F2Uint64 => OmniBufOpaque.TryReadUint(_raw, 2u, out ulong v) ? v : 0UL;
     public int F3Sint32 => OmniBufOpaque.TryReadSint(_raw, 3u, out long v) ? (int)v : 0;
     public long F4Sint64 => OmniBufOpaque.TryReadSint(_raw, 4u, out long v) ? v : 0L;
-    public bool F5Bool => OmniBufOpaque.TryReadBool(_raw, 5u, out bool v) && v;
+    public bool F5Bool => OmniBufOpaque.TryReadBool(_raw, 5u, out bool v) ? v : false;
     public string F6String => OmniBufOpaque.TryReadString(_raw, 6u, out string s) ? s : string.Empty;
     public ReadOnlySpan<byte> GetF6StringUtf8Span() => OmniBufOpaque.TryReadStringSpan(_raw, 6u, out ReadOnlySpan<byte> b) ? b : ReadOnlySpan<byte>.Empty;
     public ReadOnlySpan<byte> F7Bytes => OmniBufOpaque.TryReadBytesSpan(_raw, 7u, out ReadOnlySpan<byte> b) ? b : ReadOnlySpan<byte>.Empty;

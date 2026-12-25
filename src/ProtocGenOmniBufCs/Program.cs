@@ -82,7 +82,6 @@ public static class Program
         IReadOnlyList<string> filesToGenerate,
         IReadOnlyList<FileDescriptorProto> protoFiles)
     {
-        Dictionary<string, bool> closedEnums = EditionResolver.BuildClosedEnumMap(protoFiles);
         var normalizedFiles = new List<FileDescriptorProto>(protoFiles.Count);
         var originalByName = new Dictionary<string, FileDescriptorProto>(protoFiles.Count, StringComparer.Ordinal);
         foreach (FileDescriptorProto rawFile in protoFiles)
@@ -105,7 +104,7 @@ public static class Program
             }
 
             FileDescriptorProto originalFile = originalByName[file.Name];
-            string? validationError = ValidateFile(originalFile, file, symbolTable, closedEnums, validatedMessages);
+            string? validationError = ValidateFile(originalFile, file, symbolTable, validatedMessages);
             if (validationError is not null)
             {
                 return (validationError, new List<(string Name, string Content)>());
@@ -313,10 +312,9 @@ public static class Program
         FileDescriptorProto originalFile,
         FileDescriptorProto normalizedFile,
         Dictionary<string, TypeSymbol> symbols,
-        IReadOnlyDictionary<string, bool> closedEnums,
         HashSet<string> validatedMessages)
     {
-        string? editionErr = EditionResolver.ValidateEditionFile(originalFile, closedEnums);
+        string? editionErr = EditionResolver.ValidateEditionFile(originalFile);
         if (editionErr is not null)
         {
             return editionErr;
@@ -333,7 +331,7 @@ public static class Program
         string protoPrefix = string.IsNullOrEmpty(normalizedFile.Package) ? string.Empty : "." + normalizedFile.Package;
         foreach (DescriptorProto msg in normalizedFile.MessageType)
         {
-            string? err = ValidateMessage($"{protoPrefix}.{msg.Name}", msg, originalFile, symbols, closedEnums, validatedMessages);
+            string? err = ValidateMessage($"{protoPrefix}.{msg.Name}", msg, originalFile, symbols, validatedMessages);
             if (err is not null)
             {
                 return err;
@@ -348,7 +346,6 @@ public static class Program
         DescriptorProto msg,
         FileDescriptorProto sourceFile,
         Dictionary<string, TypeSymbol> symbols,
-        IReadOnlyDictionary<string, bool> closedEnums,
         HashSet<string> validatedMessages)
     {
         if (!validatedMessages.Add(protoFullName))
@@ -375,9 +372,13 @@ public static class Program
                 return $"omnibuf: Protobuf group field {protoFullName.TrimStart('.')}.{f.Name} is not supported";
             }
 
-            if (f.HasDefaultValue && !IsZeroDefaultValue(f, symbols))
+            if (f.HasDefaultValue)
             {
-                return $"omnibuf: custom non-zero default value '{f.DefaultValue}' on {protoFullName.TrimStart('.')}.{f.Name} is not supported";
+                string? defaultErr = ValidateDefaultValue(f, symbols, protoFullName);
+                if (defaultErr is not null)
+                {
+                    return defaultErr;
+                }
             }
 
             if (f.Type == FieldDescriptorProto.Types.Type.Enum
@@ -398,8 +399,7 @@ public static class Program
                 {
                     string? refEditionErr = EditionResolver.ValidateEditionMessageInFile(
                         refSym.SourceFile,
-                        refSym.ProtoFullName,
-                        closedEnums);
+                        refSym.ProtoFullName);
                     if (refEditionErr is not null)
                     {
                         return refEditionErr;
@@ -411,7 +411,6 @@ public static class Program
                     refSym.Message,
                     refSym.SourceFile,
                     symbols,
-                    closedEnums,
                     validatedMessages);
                 if (childErr is not null)
                 {
@@ -422,7 +421,7 @@ public static class Program
 
         foreach (DescriptorProto nested in msg.NestedType)
         {
-            string? nestedErr = ValidateMessage($"{protoFullName}.{nested.Name}", nested, sourceFile, symbols, closedEnums, validatedMessages);
+            string? nestedErr = ValidateMessage($"{protoFullName}.{nested.Name}", nested, sourceFile, symbols, validatedMessages);
             if (nestedErr is not null)
             {
                 return nestedErr;
@@ -432,47 +431,40 @@ public static class Program
         return null;
     }
 
-    private static bool IsZeroDefaultValue(FieldDescriptorProto f, Dictionary<string, TypeSymbol> symbols)
+    private static string? ValidateDefaultValue(
+        FieldDescriptorProto f,
+        Dictionary<string, TypeSymbol> symbols,
+        string protoFullName)
     {
         string dv = f.DefaultValue;
+        string displayField = $"{protoFullName.TrimStart('.')}.{f.Name}";
         if (string.IsNullOrEmpty(dv))
         {
-            return true;
+            return null;
         }
 
-        switch (f.Type)
+        bool valid = f.Type switch
         {
-            case FieldDescriptorProto.Types.Type.Bool:
-                return dv == "false";
+            FieldDescriptorProto.Types.Type.Bool => dv is "true" or "false",
+            FieldDescriptorProto.Types.Type.String => true,
+            FieldDescriptorProto.Types.Type.Bytes => TryUnescapeProtoBytes(dv, out _),
+            FieldDescriptorProto.Types.Type.Enum => symbols.TryGetValue(f.TypeName, out TypeSymbol? enumSym)
+                && enumSym.Enum is not null
+                && enumSym.Enum.Value.Any(v => v.Name == dv),
+            FieldDescriptorProto.Types.Type.Float => TryParseFloatDefault(dv, out _),
+            FieldDescriptorProto.Types.Type.Double => TryParseDoubleDefault(dv, out _),
+            FieldDescriptorProto.Types.Type.Uint32 or FieldDescriptorProto.Types.Type.Fixed32 =>
+                uint.TryParse(dv, NumberStyles.Integer, CultureInfo.InvariantCulture, out _),
+            FieldDescriptorProto.Types.Type.Uint64 or FieldDescriptorProto.Types.Type.Fixed64 =>
+                ulong.TryParse(dv, NumberStyles.Integer, CultureInfo.InvariantCulture, out _),
+            FieldDescriptorProto.Types.Type.Int32 or FieldDescriptorProto.Types.Type.Sint32 or FieldDescriptorProto.Types.Type.Sfixed32 =>
+                int.TryParse(dv, NumberStyles.Integer, CultureInfo.InvariantCulture, out _),
+            FieldDescriptorProto.Types.Type.Int64 or FieldDescriptorProto.Types.Type.Sint64 or FieldDescriptorProto.Types.Type.Sfixed64 =>
+                long.TryParse(dv, NumberStyles.Integer, CultureInfo.InvariantCulture, out _),
+            _ => false,
+        };
 
-            case FieldDescriptorProto.Types.Type.String:
-            case FieldDescriptorProto.Types.Type.Bytes:
-                return dv.Length == 0;
-
-            case FieldDescriptorProto.Types.Type.Enum:
-                if (symbols.TryGetValue(f.TypeName, out TypeSymbol? enumSym) && enumSym.Enum is not null)
-                {
-                    EnumValueDescriptorProto? ev = enumSym.Enum.Value.FirstOrDefault(v => v.Name == dv);
-                    return ev is not null && ev.Number == 0;
-                }
-
-                return false;
-
-            case FieldDescriptorProto.Types.Type.Float:
-            case FieldDescriptorProto.Types.Type.Double:
-                return double.TryParse(dv, NumberStyles.Float, CultureInfo.InvariantCulture, out double d)
-                    && d == 0d
-                    && !double.IsNegative(d);
-
-            case FieldDescriptorProto.Types.Type.Uint32:
-            case FieldDescriptorProto.Types.Type.Uint64:
-            case FieldDescriptorProto.Types.Type.Fixed32:
-            case FieldDescriptorProto.Types.Type.Fixed64:
-                return ulong.TryParse(dv, NumberStyles.Integer, CultureInfo.InvariantCulture, out ulong u) && u == 0UL;
-
-            default:
-                return long.TryParse(dv, NumberStyles.Integer, CultureInfo.InvariantCulture, out long i) && i == 0L;
-        }
+        return valid ? null : $"omnibuf: invalid default value '{dv}' on {displayField}";
     }
 
     private static string ComputeOutputFileName(string protoFileName, HashSet<string> usedOutputNames)
@@ -2371,6 +2363,18 @@ public static class Program
             sb.AppendLine(CultureInfo.InvariantCulture, $"{indent}    private static readonly ushort[] s_oneof_{oneofPascal}_masks = new ushort[] {{ {fMasks} }};");
         }
 
+        foreach (FieldDescriptorProto f in fields)
+        {
+            if (f.Label != FieldDescriptorProto.Types.Label.Repeated
+                && f.Type == FieldDescriptorProto.Types.Type.Bytes
+                && TryGetBytesDefault(f, out byte[] defaultBytes)
+                && defaultBytes.Length > 0)
+            {
+                string prop = GetPropertyName(f, msg.Name);
+                sb.AppendLine(CultureInfo.InvariantCulture, $"{indent}    private static readonly byte[] s_default_{prop} = {FormatByteArrayLiteral(defaultBytes)};");
+            }
+        }
+
         if (fields.Count > 0)
         {
             sb.AppendLine(CultureInfo.InvariantCulture, $"{indent}    private sealed class DirtyState");
@@ -3028,20 +3032,21 @@ public static class Program
                     if (cf.Label != FieldDescriptorProto.Types.Label.Repeated && cf.Type == FieldDescriptorProto.Types.Type.String)
                     {
                         string childProp = GetPropertyName(cf, sym.Message.Name);
+                        string childDefault = DefaultValueLiteral(cf, symbols);
                         sb.AppendLine(CultureInfo.InvariantCulture, $"{indent}public string Get{prop}{childProp}()");
                         sb.AppendLine(CultureInfo.InvariantCulture, $"{indent}{{");
                         sb.AppendLine(CultureInfo.InvariantCulture, $"{indent}    PropagateChildDirty();");
                         if (oneofPascal is not null)
                         {
-                            sb.AppendLine(CultureInfo.InvariantCulture, $"{indent}    if (GetActive{oneofPascal}Field() != {fnum}u) return string.Empty;");
-                            sb.AppendLine(CultureInfo.InvariantCulture, $"{indent}    if (IsDirty({fnum}u)) return _dirty!.f_{prop}?.{childProp} ?? string.Empty;");
+                            sb.AppendLine(CultureInfo.InvariantCulture, $"{indent}    if (GetActive{oneofPascal}Field() != {fnum}u) return {childDefault};");
+                            sb.AppendLine(CultureInfo.InvariantCulture, $"{indent}    if (IsDirty({fnum}u)) return _dirty!.f_{prop}?.{childProp} ?? {childDefault};");
                         }
                         else
                         {
-                            sb.AppendLine(CultureInfo.InvariantCulture, $"{indent}    if (IsDirty({fnum}u)) return _dirty!.f_{prop}?.{childProp} ?? string.Empty;");
+                            sb.AppendLine(CultureInfo.InvariantCulture, $"{indent}    if (IsDirty({fnum}u)) return _dirty!.f_{prop}?.{childProp} ?? {childDefault};");
                         }
 
-                        sb.AppendLine(CultureInfo.InvariantCulture, $"{indent}    return OmniBufOpaque.TryReadNestedString(_raw, {fnum}u, {(uint)cf.Number}u, out string s) ? s : string.Empty;");
+                        sb.AppendLine(CultureInfo.InvariantCulture, $"{indent}    return OmniBufOpaque.TryReadNestedString(_raw, {fnum}u, {(uint)cf.Number}u, out string s) ? s : {childDefault};");
                         sb.AppendLine(CultureInfo.InvariantCulture, $"{indent}}}");
                     }
                 }
@@ -3055,19 +3060,23 @@ public static class Program
 
         if (f.Type == FieldDescriptorProto.Types.Type.Bytes)
         {
+            bool hasNonEmptyBytesDefault = TryGetBytesDefault(f, out byte[] defaultBytes) && defaultBytes.Length > 0;
+            string defaultBytesCopyExpr = hasNonEmptyBytesDefault ? $"(byte[])s_default_{prop}.Clone()" : "Array.Empty<byte>()";
+            string defaultBytesSpanExpr = hasNonEmptyBytesDefault ? $"s_default_{prop}.AsSpan()" : "ReadOnlySpan<byte>.Empty";
+
             sb.AppendLine(CultureInfo.InvariantCulture, $"{indent}public byte[] {prop}");
             sb.AppendLine(CultureInfo.InvariantCulture, $"{indent}{{");
             if (oneofPascal is not null)
             {
-                sb.AppendLine(CultureInfo.InvariantCulture, $"{indent}    get => GetActive{oneofPascal}Field() != {fnum}u ? Array.Empty<byte>() : (IsDirty({fnum}u) ? (_dirty!.f_{prop} ?? Array.Empty<byte>()) : (GetOrBuildIndex() is {{ }} idx ? (OmniBufOpaque.TryReadBytesIndexed(idx, _raw, {fnum}u, out byte[] bi) ? bi : Array.Empty<byte>()) : (OmniBufOpaque.TryReadBytes(_raw, {fnum}u, out byte[] b) ? b : Array.Empty<byte>())));");
+                sb.AppendLine(CultureInfo.InvariantCulture, $"{indent}    get => GetActive{oneofPascal}Field() != {fnum}u ? {defaultBytesCopyExpr} : (IsDirty({fnum}u) ? (_dirty!.f_{prop} ?? Array.Empty<byte>()) : (GetOrBuildIndex() is {{ }} idx ? (OmniBufOpaque.TryReadBytesIndexed(idx, _raw, {fnum}u, out byte[] bi) ? bi : {defaultBytesCopyExpr}) : (OmniBufOpaque.TryReadBytes(_raw, {fnum}u, out byte[] b) ? b : {defaultBytesCopyExpr})));");
             }
             else if (hasPresence)
             {
-                sb.AppendLine(CultureInfo.InvariantCulture, $"{indent}    get => IsDirty({fnum}u) ? (_dirty!.present_{prop} ? (_dirty.f_{prop} ?? Array.Empty<byte>()) : Array.Empty<byte>()) : (GetOrBuildIndex() is {{ }} idx ? (OmniBufOpaque.TryReadBytesIndexed(idx, _raw, {fnum}u, out byte[] bi) ? bi : Array.Empty<byte>()) : (OmniBufOpaque.TryReadBytes(_raw, {fnum}u, out byte[] b) ? b : Array.Empty<byte>()));");
+                sb.AppendLine(CultureInfo.InvariantCulture, $"{indent}    get => IsDirty({fnum}u) ? (_dirty!.present_{prop} ? (_dirty.f_{prop} ?? Array.Empty<byte>()) : {defaultBytesCopyExpr}) : (GetOrBuildIndex() is {{ }} idx ? (OmniBufOpaque.TryReadBytesIndexed(idx, _raw, {fnum}u, out byte[] bi) ? bi : {defaultBytesCopyExpr}) : (OmniBufOpaque.TryReadBytes(_raw, {fnum}u, out byte[] b) ? b : {defaultBytesCopyExpr}));");
             }
             else
             {
-                sb.AppendLine(CultureInfo.InvariantCulture, $"{indent}    get => IsDirty({fnum}u) ? (_dirty!.f_{prop} ?? Array.Empty<byte>()) : (GetOrBuildIndex() is {{ }} idx ? (OmniBufOpaque.TryReadBytesIndexed(idx, _raw, {fnum}u, out byte[] bi) ? bi : Array.Empty<byte>()) : (OmniBufOpaque.TryReadBytes(_raw, {fnum}u, out byte[] b) ? b : Array.Empty<byte>()));");
+                sb.AppendLine(CultureInfo.InvariantCulture, $"{indent}    get => IsDirty({fnum}u) ? (_dirty!.f_{prop} ?? Array.Empty<byte>()) : (GetOrBuildIndex() is {{ }} idx ? (OmniBufOpaque.TryReadBytesIndexed(idx, _raw, {fnum}u, out byte[] bi) ? bi : {defaultBytesCopyExpr}) : (OmniBufOpaque.TryReadBytes(_raw, {fnum}u, out byte[] b) ? b : {defaultBytesCopyExpr}));");
             }
 
             if (hasPresence)
@@ -3091,7 +3100,17 @@ public static class Program
             }
 
             sb.AppendLine(CultureInfo.InvariantCulture, $"{indent}}}");
-            sb.AppendLine(CultureInfo.InvariantCulture, $"{indent}public ReadOnlySpan<byte> Get{prop}Span() => {(oneofPascal is not null ? $"GetActive{oneofPascal}Field() != {fnum}u ? ReadOnlySpan<byte>.Empty : " : string.Empty)}(IsDirty({fnum}u) ? ({(hasPresence && oneofPascal is null ? $"_dirty!.present_{prop} ? (_dirty.f_{prop} ?? Array.Empty<byte>()) : Array.Empty<byte>()" : $"_dirty!.f_{prop} ?? Array.Empty<byte>()")}) : (OmniBufOpaque.TryReadBytesSpan(_raw, {fnum}u, out ReadOnlySpan<byte> sp) ? sp : ReadOnlySpan<byte>.Empty));");
+            string dirtySpanExpr = hasPresence && oneofPascal is null
+                ? $"(_dirty!.present_{prop} ? (_dirty.f_{prop} ?? Array.Empty<byte>()).AsSpan() : {defaultBytesSpanExpr})"
+                : $"(_dirty!.f_{prop} ?? Array.Empty<byte>()).AsSpan()";
+            string rawSpanExpr = $"(OmniBufOpaque.TryReadBytesSpan(_raw, {fnum}u, out ReadOnlySpan<byte> sp) ? sp : {defaultBytesSpanExpr})";
+            string fullSpanExpr = $"IsDirty({fnum}u) ? {dirtySpanExpr} : {rawSpanExpr}";
+            if (oneofPascal is not null)
+            {
+                fullSpanExpr = $"GetActive{oneofPascal}Field() != {fnum}u ? {defaultBytesSpanExpr} : ({fullSpanExpr})";
+            }
+
+            sb.AppendLine(CultureInfo.InvariantCulture, $"{indent}public ReadOnlySpan<byte> Get{prop}Span() => {fullSpanExpr};");
             if (hasPresence)
             {
                 EmitOpaquePresenceHelpers(sb, indent, fnum, prop, f, oneofPascal);
@@ -3102,8 +3121,8 @@ public static class Program
         }
 
         string csType = CSharpScalarType(f, symbols);
-        string readExpr = EmitOpaqueScalarRead(fnum, f, symbols);
-        string defaultExpr = f.Type == FieldDescriptorProto.Types.Type.String ? "string.Empty" : DefaultValueLiteral(f, symbols);
+        string defaultExpr = DefaultValueLiteral(f, symbols);
+        string readExpr = EmitOpaqueScalarRead(fnum, f, defaultExpr, symbols);
         sb.AppendLine(CultureInfo.InvariantCulture, $"{indent}public {csType} {prop}");
         sb.AppendLine(CultureInfo.InvariantCulture, $"{indent}{{");
         if (oneofPascal is not null)
@@ -3179,21 +3198,21 @@ public static class Program
         }
     }
 
-    private static string EmitOpaqueScalarRead(uint fnum, FieldDescriptorProto f, Dictionary<string, TypeSymbol> symbols) => f.Type switch
+    private static string EmitOpaqueScalarRead(uint fnum, FieldDescriptorProto f, string defaultExpr, Dictionary<string, TypeSymbol> symbols) => f.Type switch
     {
-        FieldDescriptorProto.Types.Type.Uint32 => $"GetOrBuildIndex() is {{ }} idx ? (OmniBufOpaque.TryReadUintIndexed(idx, _raw, {fnum}u, out ulong vi) ? (uint)vi : 0u) : (OmniBufOpaque.TryReadUint(_raw, {fnum}u, out ulong v) ? (uint)v : 0u)",
-        FieldDescriptorProto.Types.Type.Uint64 => $"GetOrBuildIndex() is {{ }} idx ? (OmniBufOpaque.TryReadUintIndexed(idx, _raw, {fnum}u, out ulong vi) ? vi : 0UL) : (OmniBufOpaque.TryReadUint(_raw, {fnum}u, out ulong v) ? v : 0UL)",
-        FieldDescriptorProto.Types.Type.Int32 or FieldDescriptorProto.Types.Type.Sint32 => $"GetOrBuildIndex() is {{ }} idx ? (OmniBufOpaque.TryReadSintIndexed(idx, _raw, {fnum}u, out long vi) ? (int)vi : 0) : (OmniBufOpaque.TryReadSint(_raw, {fnum}u, out long v) ? (int)v : 0)",
-        FieldDescriptorProto.Types.Type.Int64 or FieldDescriptorProto.Types.Type.Sint64 => $"GetOrBuildIndex() is {{ }} idx ? (OmniBufOpaque.TryReadSintIndexed(idx, _raw, {fnum}u, out long vi) ? vi : 0L) : (OmniBufOpaque.TryReadSint(_raw, {fnum}u, out long v) ? v : 0L)",
-        FieldDescriptorProto.Types.Type.Enum => $"GetOrBuildIndex() is {{ }} idx ? (OmniBufOpaque.TryReadSintIndexed(idx, _raw, {fnum}u, out long vi) ? ({symbols[f.TypeName].CSharpFullName})(int)vi : default) : (OmniBufOpaque.TryReadSint(_raw, {fnum}u, out long v) ? ({symbols[f.TypeName].CSharpFullName})(int)v : default)",
-        FieldDescriptorProto.Types.Type.Bool => $"GetOrBuildIndex() is {{ }} idx ? (OmniBufOpaque.TryReadBoolIndexed(idx, _raw, {fnum}u, out bool vi) && vi) : (OmniBufOpaque.TryReadBool(_raw, {fnum}u, out bool v) && v)",
-        FieldDescriptorProto.Types.Type.Fixed32 => $"GetOrBuildIndex() is {{ }} idx ? (OmniBufOpaque.TryReadFixed32Indexed(idx, _raw, {fnum}u, OmniBufWireType.Fixed32, out uint vi) ? vi : 0u) : (OmniBufOpaque.TryReadFixed32(_raw, {fnum}u, OmniBufWireType.Fixed32, out uint v) ? v : 0u)",
-        FieldDescriptorProto.Types.Type.Sfixed32 => $"GetOrBuildIndex() is {{ }} idx ? (OmniBufOpaque.TryReadFixed32Indexed(idx, _raw, {fnum}u, OmniBufWireType.Sfixed32, out uint vi) ? (int)vi : 0) : (OmniBufOpaque.TryReadFixed32(_raw, {fnum}u, OmniBufWireType.Sfixed32, out uint v) ? (int)v : 0)",
-        FieldDescriptorProto.Types.Type.Float => $"GetOrBuildIndex() is {{ }} idx ? (OmniBufOpaque.TryReadFixed32Indexed(idx, _raw, {fnum}u, OmniBufWireType.Float32, out uint vi) ? BitConverter.UInt32BitsToSingle(vi) : 0f) : (OmniBufOpaque.TryReadFixed32(_raw, {fnum}u, OmniBufWireType.Float32, out uint v) ? BitConverter.UInt32BitsToSingle(v) : 0f)",
-        FieldDescriptorProto.Types.Type.Fixed64 => $"GetOrBuildIndex() is {{ }} idx ? (OmniBufOpaque.TryReadFixed64Indexed(idx, _raw, {fnum}u, OmniBufWireType.Fixed64, out ulong vi) ? vi : 0UL) : (OmniBufOpaque.TryReadFixed64(_raw, {fnum}u, OmniBufWireType.Fixed64, out ulong v) ? v : 0UL)",
-        FieldDescriptorProto.Types.Type.Sfixed64 => $"GetOrBuildIndex() is {{ }} idx ? (OmniBufOpaque.TryReadFixed64Indexed(idx, _raw, {fnum}u, OmniBufWireType.Sfixed64, out ulong vi) ? (long)vi : 0L) : (OmniBufOpaque.TryReadFixed64(_raw, {fnum}u, OmniBufWireType.Sfixed64, out ulong v) ? (long)v : 0L)",
-        FieldDescriptorProto.Types.Type.Double => $"GetOrBuildIndex() is {{ }} idx ? (OmniBufOpaque.TryReadFixed64Indexed(idx, _raw, {fnum}u, OmniBufWireType.Float64, out ulong vi) ? BitConverter.UInt64BitsToDouble(vi) : 0d) : (OmniBufOpaque.TryReadFixed64(_raw, {fnum}u, OmniBufWireType.Float64, out ulong v) ? BitConverter.UInt64BitsToDouble(v) : 0d)",
-        FieldDescriptorProto.Types.Type.String => $"GetOrBuildIndex() is {{ }} idx ? (OmniBufOpaque.TryReadStringIndexed(idx, _raw, {fnum}u, out string vi) ? vi : string.Empty) : (OmniBufOpaque.TryReadString(_raw, {fnum}u, out string v) ? v : string.Empty)",
+        FieldDescriptorProto.Types.Type.Uint32 => $"GetOrBuildIndex() is {{ }} idx ? (OmniBufOpaque.TryReadUintIndexed(idx, _raw, {fnum}u, out ulong vi) ? (uint)vi : {defaultExpr}) : (OmniBufOpaque.TryReadUint(_raw, {fnum}u, out ulong v) ? (uint)v : {defaultExpr})",
+        FieldDescriptorProto.Types.Type.Uint64 => $"GetOrBuildIndex() is {{ }} idx ? (OmniBufOpaque.TryReadUintIndexed(idx, _raw, {fnum}u, out ulong vi) ? vi : {defaultExpr}) : (OmniBufOpaque.TryReadUint(_raw, {fnum}u, out ulong v) ? v : {defaultExpr})",
+        FieldDescriptorProto.Types.Type.Int32 or FieldDescriptorProto.Types.Type.Sint32 => $"GetOrBuildIndex() is {{ }} idx ? (OmniBufOpaque.TryReadSintIndexed(idx, _raw, {fnum}u, out long vi) ? (int)vi : {defaultExpr}) : (OmniBufOpaque.TryReadSint(_raw, {fnum}u, out long v) ? (int)v : {defaultExpr})",
+        FieldDescriptorProto.Types.Type.Int64 or FieldDescriptorProto.Types.Type.Sint64 => $"GetOrBuildIndex() is {{ }} idx ? (OmniBufOpaque.TryReadSintIndexed(idx, _raw, {fnum}u, out long vi) ? vi : {defaultExpr}) : (OmniBufOpaque.TryReadSint(_raw, {fnum}u, out long v) ? v : {defaultExpr})",
+        FieldDescriptorProto.Types.Type.Enum => $"GetOrBuildIndex() is {{ }} idx ? (OmniBufOpaque.TryReadSintIndexed(idx, _raw, {fnum}u, out long vi) ? ({symbols[f.TypeName].CSharpFullName})(int)vi : {defaultExpr}) : (OmniBufOpaque.TryReadSint(_raw, {fnum}u, out long v) ? ({symbols[f.TypeName].CSharpFullName})(int)v : {defaultExpr})",
+        FieldDescriptorProto.Types.Type.Bool => $"GetOrBuildIndex() is {{ }} idx ? (OmniBufOpaque.TryReadBoolIndexed(idx, _raw, {fnum}u, out bool vi) ? vi : {defaultExpr}) : (OmniBufOpaque.TryReadBool(_raw, {fnum}u, out bool v) ? v : {defaultExpr})",
+        FieldDescriptorProto.Types.Type.Fixed32 => $"GetOrBuildIndex() is {{ }} idx ? (OmniBufOpaque.TryReadFixed32Indexed(idx, _raw, {fnum}u, OmniBufWireType.Fixed32, out uint vi) ? vi : {defaultExpr}) : (OmniBufOpaque.TryReadFixed32(_raw, {fnum}u, OmniBufWireType.Fixed32, out uint v) ? v : {defaultExpr})",
+        FieldDescriptorProto.Types.Type.Sfixed32 => $"GetOrBuildIndex() is {{ }} idx ? (OmniBufOpaque.TryReadFixed32Indexed(idx, _raw, {fnum}u, OmniBufWireType.Sfixed32, out uint vi) ? (int)vi : {defaultExpr}) : (OmniBufOpaque.TryReadFixed32(_raw, {fnum}u, OmniBufWireType.Sfixed32, out uint v) ? (int)v : {defaultExpr})",
+        FieldDescriptorProto.Types.Type.Float => $"GetOrBuildIndex() is {{ }} idx ? (OmniBufOpaque.TryReadFixed32Indexed(idx, _raw, {fnum}u, OmniBufWireType.Float32, out uint vi) ? BitConverter.UInt32BitsToSingle(vi) : {defaultExpr}) : (OmniBufOpaque.TryReadFixed32(_raw, {fnum}u, OmniBufWireType.Float32, out uint v) ? BitConverter.UInt32BitsToSingle(v) : {defaultExpr})",
+        FieldDescriptorProto.Types.Type.Fixed64 => $"GetOrBuildIndex() is {{ }} idx ? (OmniBufOpaque.TryReadFixed64Indexed(idx, _raw, {fnum}u, OmniBufWireType.Fixed64, out ulong vi) ? vi : {defaultExpr}) : (OmniBufOpaque.TryReadFixed64(_raw, {fnum}u, OmniBufWireType.Fixed64, out ulong v) ? v : {defaultExpr})",
+        FieldDescriptorProto.Types.Type.Sfixed64 => $"GetOrBuildIndex() is {{ }} idx ? (OmniBufOpaque.TryReadFixed64Indexed(idx, _raw, {fnum}u, OmniBufWireType.Sfixed64, out ulong vi) ? (long)vi : {defaultExpr}) : (OmniBufOpaque.TryReadFixed64(_raw, {fnum}u, OmniBufWireType.Sfixed64, out ulong v) ? (long)v : {defaultExpr})",
+        FieldDescriptorProto.Types.Type.Double => $"GetOrBuildIndex() is {{ }} idx ? (OmniBufOpaque.TryReadFixed64Indexed(idx, _raw, {fnum}u, OmniBufWireType.Float64, out ulong vi) ? BitConverter.UInt64BitsToDouble(vi) : {defaultExpr}) : (OmniBufOpaque.TryReadFixed64(_raw, {fnum}u, OmniBufWireType.Float64, out ulong v) ? BitConverter.UInt64BitsToDouble(v) : {defaultExpr})",
+        FieldDescriptorProto.Types.Type.String => $"GetOrBuildIndex() is {{ }} idx ? (OmniBufOpaque.TryReadStringIndexed(idx, _raw, {fnum}u, out string vi) ? vi : {defaultExpr}) : (OmniBufOpaque.TryReadString(_raw, {fnum}u, out string v) ? v : {defaultExpr})",
         _ => "default!",
     };
 
@@ -3219,6 +3238,29 @@ public static class Program
             string fMasks = string.Join(", ", members.Select(OneofMemberWireMaskLiteral));
             sb.AppendLine(CultureInfo.InvariantCulture, $"{indent}    private static readonly uint[] s_oneof_{oneofPascal}_fields = new uint[] {{ {fNums} }};");
             sb.AppendLine(CultureInfo.InvariantCulture, $"{indent}    private static readonly ushort[] s_oneof_{oneofPascal}_masks = new ushort[] {{ {fMasks} }};");
+        }
+
+        foreach (FieldDescriptorProto f in fields)
+        {
+            if (IsMapField(f, symbols, out _, out _) || f.Label == FieldDescriptorProto.Types.Label.Repeated)
+            {
+                continue;
+            }
+
+            string prop = GetPropertyName(f, msg.Name);
+            if (f.Type == FieldDescriptorProto.Types.Type.Bytes
+                && TryGetBytesDefault(f, out byte[] defaultBytes)
+                && defaultBytes.Length > 0)
+            {
+                sb.AppendLine(CultureInfo.InvariantCulture, $"{indent}    private static readonly byte[] s_default_{prop} = {FormatByteArrayLiteral(defaultBytes)};");
+            }
+            else if (f.Type == FieldDescriptorProto.Types.Type.String
+                && f.HasDefaultValue
+                && !string.IsNullOrEmpty(f.DefaultValue))
+            {
+                byte[] utf8 = Encoding.UTF8.GetBytes(f.DefaultValue);
+                sb.AppendLine(CultureInfo.InvariantCulture, $"{indent}    private static readonly byte[] s_default_utf8_{prop} = {FormatByteArrayLiteral(utf8)};");
+            }
         }
 
         sb.AppendLine(CultureInfo.InvariantCulture, $"{indent}    private readonly ReadOnlySpan<byte> _raw;");
@@ -3273,17 +3315,22 @@ public static class Program
 
             if (f.Type == FieldDescriptorProto.Types.Type.Bytes)
             {
-                string expr = $"OmniBufOpaque.TryReadBytesSpan(_raw, {fnum}u, out ReadOnlySpan<byte> b) ? b : ReadOnlySpan<byte>.Empty";
-                sb.AppendLine(CultureInfo.InvariantCulture, $"{indent}    public ReadOnlySpan<byte> {prop} => {(oneofPascal is not null ? $"{oneofGuard} ? ReadOnlySpan<byte>.Empty : ({expr})" : expr)};");
+                bool hasNonEmptyBytes = TryGetBytesDefault(f, out byte[] defBytes) && defBytes.Length > 0;
+                string defaultBytesSpan = hasNonEmptyBytes ? $"s_default_{prop}.AsSpan()" : "ReadOnlySpan<byte>.Empty";
+                string expr = $"OmniBufOpaque.TryReadBytesSpan(_raw, {fnum}u, out ReadOnlySpan<byte> b) ? b : {defaultBytesSpan}";
+                sb.AppendLine(CultureInfo.InvariantCulture, $"{indent}    public ReadOnlySpan<byte> {prop} => {(oneofPascal is not null ? $"{oneofGuard} ? {defaultBytesSpan} : ({expr})" : expr)};");
                 continue;
             }
 
             if (f.Type == FieldDescriptorProto.Types.Type.String)
             {
-                string strExpr = $"OmniBufOpaque.TryReadString(_raw, {fnum}u, out string s) ? s : string.Empty";
-                string spanExpr = $"OmniBufOpaque.TryReadStringSpan(_raw, {fnum}u, out ReadOnlySpan<byte> b) ? b : ReadOnlySpan<byte>.Empty";
-                sb.AppendLine(CultureInfo.InvariantCulture, $"{indent}    public string {prop} => {(oneofPascal is not null ? $"{oneofGuard} ? string.Empty : ({strExpr})" : strExpr)};");
-                sb.AppendLine(CultureInfo.InvariantCulture, $"{indent}    public ReadOnlySpan<byte> Get{prop}Utf8Span() => {(oneofPascal is not null ? $"{oneofGuard} ? ReadOnlySpan<byte>.Empty : ({spanExpr})" : spanExpr)};");
+                string defaultStr = DefaultValueLiteral(f, symbols);
+                bool hasNonEmptyStr = f.HasDefaultValue && !string.IsNullOrEmpty(f.DefaultValue);
+                string defaultUtf8Span = hasNonEmptyStr ? $"s_default_utf8_{prop}.AsSpan()" : "ReadOnlySpan<byte>.Empty";
+                string strExpr = $"OmniBufOpaque.TryReadString(_raw, {fnum}u, out string s) ? s : {defaultStr}";
+                string spanExpr = $"OmniBufOpaque.TryReadStringSpan(_raw, {fnum}u, out ReadOnlySpan<byte> b) ? b : {defaultUtf8Span}";
+                sb.AppendLine(CultureInfo.InvariantCulture, $"{indent}    public string {prop} => {(oneofPascal is not null ? $"{oneofGuard} ? {defaultStr} : ({strExpr})" : strExpr)};");
+                sb.AppendLine(CultureInfo.InvariantCulture, $"{indent}    public ReadOnlySpan<byte> Get{prop}Utf8Span() => {(oneofPascal is not null ? $"{oneofGuard} ? {defaultUtf8Span} : ({spanExpr})" : spanExpr)};");
                 continue;
             }
 
@@ -3291,18 +3338,18 @@ public static class Program
             string defaultExpr = DefaultValueLiteral(f, symbols);
             string scalarExpr = f.Type switch
             {
-                FieldDescriptorProto.Types.Type.Uint32 => $"OmniBufOpaque.TryReadUint(_raw, {fnum}u, out ulong v) ? (uint)v : 0u",
-                FieldDescriptorProto.Types.Type.Uint64 => $"OmniBufOpaque.TryReadUint(_raw, {fnum}u, out ulong v) ? v : 0UL",
-                FieldDescriptorProto.Types.Type.Int32 or FieldDescriptorProto.Types.Type.Sint32 => $"OmniBufOpaque.TryReadSint(_raw, {fnum}u, out long v) ? (int)v : 0",
-                FieldDescriptorProto.Types.Type.Int64 or FieldDescriptorProto.Types.Type.Sint64 => $"OmniBufOpaque.TryReadSint(_raw, {fnum}u, out long v) ? v : 0L",
-                FieldDescriptorProto.Types.Type.Enum => $"OmniBufOpaque.TryReadSint(_raw, {fnum}u, out long v) ? ({symbols[f.TypeName].CSharpFullName})(int)v : default",
-                FieldDescriptorProto.Types.Type.Bool => $"OmniBufOpaque.TryReadBool(_raw, {fnum}u, out bool v) && v",
-                FieldDescriptorProto.Types.Type.Fixed32 => $"OmniBufOpaque.TryReadFixed32(_raw, {fnum}u, OmniBufWireType.Fixed32, out uint v) ? v : 0u",
-                FieldDescriptorProto.Types.Type.Sfixed32 => $"OmniBufOpaque.TryReadFixed32(_raw, {fnum}u, OmniBufWireType.Sfixed32, out uint v) ? (int)v : 0",
-                FieldDescriptorProto.Types.Type.Float => $"OmniBufOpaque.TryReadFixed32(_raw, {fnum}u, OmniBufWireType.Float32, out uint v) ? BitConverter.UInt32BitsToSingle(v) : 0f",
-                FieldDescriptorProto.Types.Type.Fixed64 => $"OmniBufOpaque.TryReadFixed64(_raw, {fnum}u, OmniBufWireType.Fixed64, out ulong v) ? v : 0UL",
-                FieldDescriptorProto.Types.Type.Sfixed64 => $"OmniBufOpaque.TryReadFixed64(_raw, {fnum}u, OmniBufWireType.Sfixed64, out ulong v) ? (long)v : 0L",
-                FieldDescriptorProto.Types.Type.Double => $"OmniBufOpaque.TryReadFixed64(_raw, {fnum}u, OmniBufWireType.Float64, out ulong v) ? BitConverter.UInt64BitsToDouble(v) : 0d",
+                FieldDescriptorProto.Types.Type.Uint32 => $"OmniBufOpaque.TryReadUint(_raw, {fnum}u, out ulong v) ? (uint)v : {defaultExpr}",
+                FieldDescriptorProto.Types.Type.Uint64 => $"OmniBufOpaque.TryReadUint(_raw, {fnum}u, out ulong v) ? v : {defaultExpr}",
+                FieldDescriptorProto.Types.Type.Int32 or FieldDescriptorProto.Types.Type.Sint32 => $"OmniBufOpaque.TryReadSint(_raw, {fnum}u, out long v) ? (int)v : {defaultExpr}",
+                FieldDescriptorProto.Types.Type.Int64 or FieldDescriptorProto.Types.Type.Sint64 => $"OmniBufOpaque.TryReadSint(_raw, {fnum}u, out long v) ? v : {defaultExpr}",
+                FieldDescriptorProto.Types.Type.Enum => $"OmniBufOpaque.TryReadSint(_raw, {fnum}u, out long v) ? ({symbols[f.TypeName].CSharpFullName})(int)v : {defaultExpr}",
+                FieldDescriptorProto.Types.Type.Bool => $"OmniBufOpaque.TryReadBool(_raw, {fnum}u, out bool v) ? v : {defaultExpr}",
+                FieldDescriptorProto.Types.Type.Fixed32 => $"OmniBufOpaque.TryReadFixed32(_raw, {fnum}u, OmniBufWireType.Fixed32, out uint v) ? v : {defaultExpr}",
+                FieldDescriptorProto.Types.Type.Sfixed32 => $"OmniBufOpaque.TryReadFixed32(_raw, {fnum}u, OmniBufWireType.Sfixed32, out uint v) ? (int)v : {defaultExpr}",
+                FieldDescriptorProto.Types.Type.Float => $"OmniBufOpaque.TryReadFixed32(_raw, {fnum}u, OmniBufWireType.Float32, out uint v) ? BitConverter.UInt32BitsToSingle(v) : {defaultExpr}",
+                FieldDescriptorProto.Types.Type.Fixed64 => $"OmniBufOpaque.TryReadFixed64(_raw, {fnum}u, OmniBufWireType.Fixed64, out ulong v) ? v : {defaultExpr}",
+                FieldDescriptorProto.Types.Type.Sfixed64 => $"OmniBufOpaque.TryReadFixed64(_raw, {fnum}u, OmniBufWireType.Sfixed64, out ulong v) ? (long)v : {defaultExpr}",
+                FieldDescriptorProto.Types.Type.Double => $"OmniBufOpaque.TryReadFixed64(_raw, {fnum}u, OmniBufWireType.Float64, out ulong v) ? BitConverter.UInt64BitsToDouble(v) : {defaultExpr}",
                 _ => defaultExpr,
             };
             sb.AppendLine(CultureInfo.InvariantCulture, $"{indent}    public {csType} {prop} => {(oneofPascal is not null ? $"{oneofGuard} ? {defaultExpr} : ({scalarExpr})" : scalarExpr)};");
@@ -3722,20 +3769,457 @@ public static class Program
         _ => throw new InvalidOperationException($"Unsupported proto type {f.Type}"),
     };
 
-    private static string DefaultValueLiteral(FieldDescriptorProto f, Dictionary<string, TypeSymbol> symbols) => f.Type switch
+    private static string DefaultValueLiteral(FieldDescriptorProto f, Dictionary<string, TypeSymbol> symbols)
     {
-        FieldDescriptorProto.Types.Type.Uint32 or FieldDescriptorProto.Types.Type.Fixed32 => "0u",
-        FieldDescriptorProto.Types.Type.Uint64 or FieldDescriptorProto.Types.Type.Fixed64 => "0UL",
-        FieldDescriptorProto.Types.Type.Int32 or FieldDescriptorProto.Types.Type.Sint32 or FieldDescriptorProto.Types.Type.Sfixed32 => "0",
-        FieldDescriptorProto.Types.Type.Int64 or FieldDescriptorProto.Types.Type.Sint64 or FieldDescriptorProto.Types.Type.Sfixed64 => "0L",
-        FieldDescriptorProto.Types.Type.Bool => "false",
-        FieldDescriptorProto.Types.Type.Float => "0f",
-        FieldDescriptorProto.Types.Type.Double => "0d",
-        FieldDescriptorProto.Types.Type.String => "string.Empty",
-        FieldDescriptorProto.Types.Type.Bytes => "ByteString.Empty",
-        FieldDescriptorProto.Types.Type.Enum => $"default({symbols[f.TypeName].CSharpFullName})",
-        _ => "default!",
-    };
+        bool hasExplicit = f.HasDefaultValue && !string.IsNullOrEmpty(f.DefaultValue);
+        string dv = f.DefaultValue;
+
+        switch (f.Type)
+        {
+            case FieldDescriptorProto.Types.Type.Uint32:
+            case FieldDescriptorProto.Types.Type.Fixed32:
+                if (hasExplicit && uint.TryParse(dv, NumberStyles.Integer, CultureInfo.InvariantCulture, out uint u32))
+                {
+                    return u32.ToString(CultureInfo.InvariantCulture) + "u";
+                }
+
+                return "0u";
+
+            case FieldDescriptorProto.Types.Type.Uint64:
+            case FieldDescriptorProto.Types.Type.Fixed64:
+                if (hasExplicit && ulong.TryParse(dv, NumberStyles.Integer, CultureInfo.InvariantCulture, out ulong u64))
+                {
+                    return u64.ToString(CultureInfo.InvariantCulture) + "UL";
+                }
+
+                return "0UL";
+
+            case FieldDescriptorProto.Types.Type.Int32:
+            case FieldDescriptorProto.Types.Type.Sint32:
+            case FieldDescriptorProto.Types.Type.Sfixed32:
+                if (hasExplicit && int.TryParse(dv, NumberStyles.Integer, CultureInfo.InvariantCulture, out int i32))
+                {
+                    return i32 == int.MinValue ? "int.MinValue" : i32.ToString(CultureInfo.InvariantCulture);
+                }
+
+                return "0";
+
+            case FieldDescriptorProto.Types.Type.Int64:
+            case FieldDescriptorProto.Types.Type.Sint64:
+            case FieldDescriptorProto.Types.Type.Sfixed64:
+                if (hasExplicit && long.TryParse(dv, NumberStyles.Integer, CultureInfo.InvariantCulture, out long i64))
+                {
+                    return i64 == long.MinValue ? "long.MinValue" : i64.ToString(CultureInfo.InvariantCulture) + "L";
+                }
+
+                return "0L";
+
+            case FieldDescriptorProto.Types.Type.Bool:
+                return hasExplicit && dv == "true" ? "true" : "false";
+
+            case FieldDescriptorProto.Types.Type.Float:
+                if (hasExplicit && TryParseFloatDefault(dv, out float flt))
+                {
+                    return FormatFloatDefaultLiteral(flt);
+                }
+
+                return "0f";
+
+            case FieldDescriptorProto.Types.Type.Double:
+                if (hasExplicit && TryParseDoubleDefault(dv, out double dbl))
+                {
+                    return FormatDoubleDefaultLiteral(dbl);
+                }
+
+                return "0d";
+
+            case FieldDescriptorProto.Types.Type.String:
+                return hasExplicit ? FormatCSharpStringLiteral(dv) : "string.Empty";
+
+            case FieldDescriptorProto.Types.Type.Bytes:
+                if (TryGetBytesDefault(f, out byte[] defBytes) && defBytes.Length > 0)
+                {
+                    return $"ByteString.FromBase64(\"{Convert.ToBase64String(defBytes)}\")";
+                }
+
+                return "ByteString.Empty";
+
+            case FieldDescriptorProto.Types.Type.Enum:
+                {
+                    TypeSymbol enumSym = symbols[f.TypeName];
+                    int enumNumber = ResolveEnumDefaultNumber(f, enumSym);
+                    return enumNumber == 0
+                        ? $"default({enumSym.CSharpFullName})"
+                        : $"({enumSym.CSharpFullName})({enumNumber.ToString(CultureInfo.InvariantCulture)})";
+                }
+
+            default:
+                return "default!";
+        }
+    }
+
+    private static int ResolveEnumDefaultNumber(FieldDescriptorProto f, TypeSymbol enumSym)
+    {
+        if (enumSym.Enum is null || enumSym.Enum.Value.Count == 0)
+        {
+            return 0;
+        }
+
+        if (f.HasDefaultValue && !string.IsNullOrEmpty(f.DefaultValue))
+        {
+            EnumValueDescriptorProto? ev = enumSym.Enum.Value.FirstOrDefault(v => v.Name == f.DefaultValue);
+            if (ev is not null)
+            {
+                return ev.Number;
+            }
+        }
+
+        return enumSym.Enum.Value[0].Number;
+    }
+
+    private static bool TryParseFloatDefault(string dv, out float value)
+    {
+        if (dv.Equals("inf", StringComparison.OrdinalIgnoreCase)
+            || dv.Equals("+inf", StringComparison.OrdinalIgnoreCase)
+            || dv.Equals("infinity", StringComparison.OrdinalIgnoreCase)
+            || dv.Equals("+infinity", StringComparison.OrdinalIgnoreCase))
+        {
+            value = float.PositiveInfinity;
+            return true;
+        }
+
+        if (dv.Equals("-inf", StringComparison.OrdinalIgnoreCase)
+            || dv.Equals("-infinity", StringComparison.OrdinalIgnoreCase))
+        {
+            value = float.NegativeInfinity;
+            return true;
+        }
+
+        if (dv.Equals("nan", StringComparison.OrdinalIgnoreCase)
+            || dv.Equals("+nan", StringComparison.OrdinalIgnoreCase)
+            || dv.Equals("-nan", StringComparison.OrdinalIgnoreCase))
+        {
+            value = float.NaN;
+            return true;
+        }
+
+        return float.TryParse(dv, NumberStyles.Float, CultureInfo.InvariantCulture, out value);
+    }
+
+    private static bool TryParseDoubleDefault(string dv, out double value)
+    {
+        if (dv.Equals("inf", StringComparison.OrdinalIgnoreCase)
+            || dv.Equals("+inf", StringComparison.OrdinalIgnoreCase)
+            || dv.Equals("infinity", StringComparison.OrdinalIgnoreCase)
+            || dv.Equals("+infinity", StringComparison.OrdinalIgnoreCase))
+        {
+            value = double.PositiveInfinity;
+            return true;
+        }
+
+        if (dv.Equals("-inf", StringComparison.OrdinalIgnoreCase)
+            || dv.Equals("-infinity", StringComparison.OrdinalIgnoreCase))
+        {
+            value = double.NegativeInfinity;
+            return true;
+        }
+
+        if (dv.Equals("nan", StringComparison.OrdinalIgnoreCase)
+            || dv.Equals("+nan", StringComparison.OrdinalIgnoreCase)
+            || dv.Equals("-nan", StringComparison.OrdinalIgnoreCase))
+        {
+            value = double.NaN;
+            return true;
+        }
+
+        return double.TryParse(dv, NumberStyles.Float, CultureInfo.InvariantCulture, out value);
+    }
+
+    private static string FormatFloatDefaultLiteral(float value)
+    {
+        if (float.IsNaN(value))
+        {
+            return "float.NaN";
+        }
+
+        if (float.IsPositiveInfinity(value))
+        {
+            return "float.PositiveInfinity";
+        }
+
+        if (float.IsNegativeInfinity(value))
+        {
+            return "float.NegativeInfinity";
+        }
+
+        if (value == 0f)
+        {
+            return float.IsNegative(value) ? "-0.0f" : "0f";
+        }
+
+        return value.ToString("G9", CultureInfo.InvariantCulture) + "f";
+    }
+
+    private static string FormatDoubleDefaultLiteral(double value)
+    {
+        if (double.IsNaN(value))
+        {
+            return "double.NaN";
+        }
+
+        if (double.IsPositiveInfinity(value))
+        {
+            return "double.PositiveInfinity";
+        }
+
+        if (double.IsNegativeInfinity(value))
+        {
+            return "double.NegativeInfinity";
+        }
+
+        if (value == 0d)
+        {
+            return double.IsNegative(value) ? "-0.0d" : "0d";
+        }
+
+        return value.ToString("G17", CultureInfo.InvariantCulture) + "d";
+    }
+
+    private static string FormatCSharpStringLiteral(string value)
+    {
+        if (value.Length == 0)
+        {
+            return "string.Empty";
+        }
+
+        var sb = new StringBuilder(value.Length + 2);
+        sb.Append('"');
+        foreach (char c in value)
+        {
+            switch (c)
+            {
+                case '\\': sb.Append("\\\\"); break;
+                case '"': sb.Append("\\\""); break;
+                case '\0': sb.Append("\\0"); break;
+                case '\a': sb.Append("\\a"); break;
+                case '\b': sb.Append("\\b"); break;
+                case '\f': sb.Append("\\f"); break;
+                case '\n': sb.Append("\\n"); break;
+                case '\r': sb.Append("\\r"); break;
+                case '\t': sb.Append("\\t"); break;
+                case '\v': sb.Append("\\v"); break;
+                default:
+                    if (c is >= ' ' and <= '~')
+                    {
+                        sb.Append(c);
+                    }
+                    else
+                    {
+                        sb.Append(CultureInfo.InvariantCulture, $"\\u{(int)c:X4}");
+                    }
+
+                    break;
+            }
+        }
+
+        sb.Append('"');
+        return sb.ToString();
+    }
+
+    private static string FormatByteArrayLiteral(byte[] bytes)
+    {
+        if (bytes.Length == 0)
+        {
+            return "Array.Empty<byte>()";
+        }
+
+        var sb = new StringBuilder(16 + (bytes.Length * 6));
+        sb.Append("new byte[] { ");
+        for (int i = 0; i < bytes.Length; i++)
+        {
+            if (i > 0)
+            {
+                sb.Append(", ");
+            }
+
+            sb.Append(CultureInfo.InvariantCulture, $"0x{bytes[i]:X2}");
+        }
+
+        sb.Append(" }");
+        return sb.ToString();
+    }
+
+    private static bool TryGetBytesDefault(FieldDescriptorProto f, out byte[] bytes)
+    {
+        if (!f.HasDefaultValue || string.IsNullOrEmpty(f.DefaultValue))
+        {
+            bytes = Array.Empty<byte>();
+            return true;
+        }
+
+        return TryUnescapeProtoBytes(f.DefaultValue, out bytes);
+    }
+
+    private static bool TryUnescapeProtoBytes(string input, out byte[] result)
+    {
+        var bytes = new List<byte>(input.Length);
+        Span<byte> utf8Buf = stackalloc byte[4];
+        int i = 0;
+        while (i < input.Length)
+        {
+            char c = input[i++];
+            if (c != '\\')
+            {
+                if (c <= 0xFF)
+                {
+                    bytes.Add((byte)c);
+                }
+                else if (char.IsHighSurrogate(c) && i < input.Length && char.IsLowSurrogate(input[i]))
+                {
+                    Rune pair = new(c, input[i++]);
+                    int written = pair.EncodeToUtf8(utf8Buf);
+                    for (int k = 0; k < written; k++)
+                    {
+                        bytes.Add(utf8Buf[k]);
+                    }
+                }
+                else
+                {
+                    bytes.AddRange(Encoding.UTF8.GetBytes(new[] { c }));
+                }
+
+                continue;
+            }
+
+            if (i >= input.Length)
+            {
+                result = Array.Empty<byte>();
+                return false;
+            }
+
+            char esc = input[i++];
+            switch (esc)
+            {
+                case 'a': bytes.Add(0x07); break;
+                case 'b': bytes.Add(0x08); break;
+                case 'f': bytes.Add(0x0C); break;
+                case 'n': bytes.Add(0x0A); break;
+                case 'r': bytes.Add(0x0D); break;
+                case 't': bytes.Add(0x09); break;
+                case 'v': bytes.Add(0x0B); break;
+                case '\\': bytes.Add((byte)'\\'); break;
+                case '?': bytes.Add((byte)'?'); break;
+                case '\'': bytes.Add((byte)'\''); break;
+                case '"': bytes.Add((byte)'"'); break;
+                case >= '0' and <= '7':
+                    {
+                        int val = esc - '0';
+                        for (int k = 0; k < 2 && i < input.Length && input[i] is >= '0' and <= '7'; k++)
+                        {
+                            val = (val << 3) | (input[i++] - '0');
+                        }
+
+                        if (val > 0xFF)
+                        {
+                            result = Array.Empty<byte>();
+                            return false;
+                        }
+
+                        bytes.Add((byte)val);
+                        break;
+                    }
+
+                case 'x':
+                case 'X':
+                    {
+                        if (i >= input.Length || !TryHexDigit(input[i], out int d1))
+                        {
+                            result = Array.Empty<byte>();
+                            return false;
+                        }
+
+                        i++;
+                        int val = d1;
+                        if (i < input.Length && TryHexDigit(input[i], out int d2))
+                        {
+                            i++;
+                            val = (val << 4) | d2;
+                        }
+
+                        bytes.Add((byte)val);
+                        break;
+                    }
+
+                case 'u':
+                case 'U':
+                    {
+                        int hexLen = esc == 'u' ? 4 : 8;
+                        if (i + hexLen > input.Length)
+                        {
+                            result = Array.Empty<byte>();
+                            return false;
+                        }
+
+                        uint cp = 0;
+                        for (int k = 0; k < hexLen; k++)
+                        {
+                            if (!TryHexDigit(input[i++], out int d))
+                            {
+                                result = Array.Empty<byte>();
+                                return false;
+                            }
+
+                            cp = (cp << 4) | (uint)d;
+                        }
+
+                        if (!Rune.TryCreate(cp, out Rune rune))
+                        {
+                            result = Array.Empty<byte>();
+                            return false;
+                        }
+
+                        int written = rune.EncodeToUtf8(utf8Buf);
+                        for (int k = 0; k < written; k++)
+                        {
+                            bytes.Add(utf8Buf[k]);
+                        }
+
+                        break;
+                    }
+
+                default:
+                    result = Array.Empty<byte>();
+                    return false;
+            }
+        }
+
+        result = bytes.ToArray();
+        return true;
+    }
+
+    private static bool TryHexDigit(char c, out int value)
+    {
+        if (c is >= '0' and <= '9')
+        {
+            value = c - '0';
+            return true;
+        }
+
+        if (c is >= 'a' and <= 'f')
+        {
+            value = c - 'a' + 10;
+            return true;
+        }
+
+        if (c is >= 'A' and <= 'F')
+        {
+            value = c - 'A' + 10;
+            return true;
+        }
+
+        value = 0;
+        return false;
+    }
 
     private static string EmitWriteField(string enc, uint fnum, FieldDescriptorProto f, string valExpr)
     {

@@ -1,6 +1,9 @@
 using System.Diagnostics;
+using System.Text;
 using Google.Protobuf;
 using Google.Protobuf.Reflection;
+using OmniBuf.Tests.ClosedEnum;
+using OmniBuf.Tests.DefaultsAndClosed;
 using OmniBuf.Tests.Editions2023;
 using OmniBuf.Tests.Editions2023Implicit;
 using OmniBuf.Tests.Editions2024;
@@ -422,41 +425,611 @@ public sealed class EditionsTests
     }
 
     [Fact]
+    public void Edition2023_ClosedEnums_LocalNestedImportedRepeatedMapAndUnknownValues_RoundTripAcrossTiers()
+    {
+        // Absent closed enums resolve to first declared enumerator (including non-zero first values) or explicit default
+        var empty = new DefaultsAndClosedRecord();
+        byte[] emptyPlugin = empty.MarshalOmniBuf(new MarshalOptions { Deterministic = true });
+        byte[] emptyRefl = OmniBufProtobuf.Marshal(empty, new MarshalOptions { Deterministic = true });
+        Assert.Equal(emptyPlugin, emptyRefl);
+
+        DefaultsAndClosedRecord parsedEmptyPlugin = DefaultsAndClosedRecord.ParseOmniBuf(emptyPlugin);
+        DefaultsAndClosedRecord parsedEmptyRefl = OmniBufProtobuf.Unmarshal<DefaultsAndClosedRecord>(emptyPlugin);
+        foreach (DefaultsAndClosedRecord rec in new[] { parsedEmptyPlugin, parsedEmptyRefl })
+        {
+            Assert.False(rec.HasLocalDefaultFirst);
+            Assert.Equal(LocalClosedPriority.Low, rec.LocalDefaultFirst);
+            Assert.Equal(2, (int)rec.LocalDefaultFirst);
+            Assert.False(rec.HasLocalExplicit);
+            Assert.Equal(LocalClosedPriority.Neg, rec.LocalExplicit);
+            Assert.Equal(-7, (int)rec.LocalExplicit);
+            Assert.False(rec.HasNestedDefaultFirst);
+            Assert.Equal(DefaultsAndClosedRecord.Types.NestedClosedMode.Base, rec.NestedDefaultFirst);
+            Assert.Equal(10, (int)rec.NestedDefaultFirst);
+            Assert.False(rec.HasNestedExplicit);
+            Assert.Equal(DefaultsAndClosedRecord.Types.NestedClosedMode.Alt, rec.NestedExplicit);
+            Assert.False(rec.HasImportedDefaultFirst);
+            Assert.Equal(ImportedClosedNonZero.Alpha, rec.ImportedDefaultFirst);
+            Assert.Equal(5, (int)rec.ImportedDefaultFirst);
+            Assert.False(rec.HasImportedExplicit);
+            Assert.Equal(ImportedClosedNonZero.Neg, rec.ImportedExplicit);
+            Assert.False(rec.HasImportedZeroExplicit);
+            Assert.Equal(ImportedClosedZero.On, rec.ImportedZeroExplicit);
+            Assert.False(rec.HasOneofClosedFirst);
+            Assert.Equal(ImportedClosedNonZero.Alpha, rec.OneofClosedFirst);
+            Assert.False(rec.HasOneofClosedExplicit);
+            Assert.Equal(LocalClosedPriority.High, rec.OneofClosedExplicit);
+        }
+
+        // Opaque (unindexed first read AND indexed subsequent reads) and SpanView must resolve absent closed enums identically
+        var opEmpty = new OpaqueDefaultsAndClosedRecord(emptyPlugin);
+        Assert.False(opEmpty.HasLocalDefaultFirst);
+        Assert.Equal(LocalClosedPriority.Low, opEmpty.LocalDefaultFirst);
+        Assert.Equal(LocalClosedPriority.Neg, opEmpty.LocalExplicit);
+        Assert.Equal(DefaultsAndClosedRecord.Types.NestedClosedMode.Base, opEmpty.NestedDefaultFirst);
+        Assert.Equal(DefaultsAndClosedRecord.Types.NestedClosedMode.Alt, opEmpty.NestedExplicit);
+        Assert.Equal(ImportedClosedNonZero.Alpha, opEmpty.ImportedDefaultFirst);
+        Assert.Equal(ImportedClosedNonZero.Neg, opEmpty.ImportedExplicit);
+        Assert.Equal(ImportedClosedZero.On, opEmpty.ImportedZeroExplicit);
+        Assert.Equal(ImportedClosedNonZero.Alpha, opEmpty.OneofClosedFirst);
+        Assert.Equal(LocalClosedPriority.High, opEmpty.OneofClosedExplicit);
+        // Re-read after index build
+        Assert.Equal(LocalClosedPriority.Low, opEmpty.LocalDefaultFirst);
+        Assert.Equal(ImportedClosedNonZero.Alpha, opEmpty.ImportedDefaultFirst);
+
+        DefaultsAndClosedRecordSpanView spanEmpty = opEmpty.AsSpanView();
+        Assert.Equal(LocalClosedPriority.Low, spanEmpty.LocalDefaultFirst);
+        Assert.Equal(LocalClosedPriority.Neg, spanEmpty.LocalExplicit);
+        Assert.Equal(DefaultsAndClosedRecord.Types.NestedClosedMode.Base, spanEmpty.NestedDefaultFirst);
+        Assert.Equal(DefaultsAndClosedRecord.Types.NestedClosedMode.Alt, spanEmpty.NestedExplicit);
+        Assert.Equal(ImportedClosedNonZero.Alpha, spanEmpty.ImportedDefaultFirst);
+        Assert.Equal(ImportedClosedNonZero.Neg, spanEmpty.ImportedExplicit);
+        Assert.Equal(ImportedClosedZero.On, spanEmpty.ImportedZeroExplicit);
+        Assert.Equal(ImportedClosedNonZero.Alpha, spanEmpty.OneofClosedFirst);
+        Assert.Equal(LocalClosedPriority.High, spanEmpty.OneofClosedExplicit);
+
+        // Populate with known values, explicit zero (undeclared on non-zero enums), positive unknown, and negative unknown values
+        var populated = new DefaultsAndClosedRecord
+        {
+            LocalDefaultFirst = (LocalClosedPriority)0,
+            LocalExplicit = (LocalClosedPriority)777,
+            NestedDefaultFirst = (DefaultsAndClosedRecord.Types.NestedClosedMode)(-99),
+            NestedExplicit = DefaultsAndClosedRecord.Types.NestedClosedMode.Alt,
+            ImportedDefaultFirst = ImportedClosedNonZero.Alpha,
+            ImportedExplicit = (ImportedClosedNonZero)int.MinValue,
+            ImportedZeroExplicit = ImportedClosedZero.Unspecified,
+            OneofClosedFirst = (ImportedClosedNonZero)(-42),
+        };
+        populated.RepLocalClosed.AddRange(new[]
+        {
+            LocalClosedPriority.Low,
+            (LocalClosedPriority)0,
+            LocalClosedPriority.Neg,
+            (LocalClosedPriority)999,
+            (LocalClosedPriority)(-12345),
+        });
+        populated.RepImportedClosed.AddRange(new[]
+        {
+            ImportedClosedNonZero.Alpha,
+            (ImportedClosedNonZero)0,
+            ImportedClosedNonZero.Neg,
+            (ImportedClosedNonZero)404,
+            (ImportedClosedNonZero)(-500),
+        });
+        populated.MapStrClosed["known"] = ImportedClosedZero.On;
+        populated.MapStrClosed["zero"] = ImportedClosedZero.Unspecified;
+        populated.MapStrClosed["unknown_pos"] = (ImportedClosedZero)333;
+        populated.MapStrClosed["unknown_neg"] = (ImportedClosedZero)(-88);
+        populated.MapI32NestedClosed[1] = DefaultsAndClosedRecord.Types.NestedClosedMapVal.Active;
+        populated.MapI32NestedClosed[2] = DefaultsAndClosedRecord.Types.NestedClosedMapVal.Neg;
+        populated.MapI32NestedClosed[3] = (DefaultsAndClosedRecord.Types.NestedClosedMapVal)555;
+        populated.MapI32NestedClosed[4] = (DefaultsAndClosedRecord.Types.NestedClosedMapVal)(-77);
+
+        var opts = new MarshalOptions { Deterministic = true, SelfDescribing = true };
+        byte[] popPlugin = populated.MarshalOmniBuf(opts);
+        byte[] popRefl = OmniBufProtobuf.Marshal(populated, opts);
+        Assert.Equal(popPlugin, popRefl);
+
+        // Verify closed enums encode as WireSint on the wire
+        Assert.True(OmniBufOpaque.LocateField(popPlugin, 1u, out _, out OmniBufWireType localWt));
+        Assert.Equal(OmniBufWireType.Sint, localWt);
+        Assert.True(OmniBufOpaque.LocateField(popPlugin, 5u, out _, out OmniBufWireType importedWt));
+        Assert.Equal(OmniBufWireType.Sint, importedWt);
+
+        DefaultsAndClosedRecord parsedPopPlugin = DefaultsAndClosedRecord.ParseOmniBuf(popPlugin);
+        DefaultsAndClosedRecord parsedPopRefl = OmniBufProtobuf.Unmarshal<DefaultsAndClosedRecord>(popPlugin);
+        foreach (DefaultsAndClosedRecord rec in new[] { parsedPopPlugin, parsedPopRefl })
+        {
+            Assert.Equal(populated, rec);
+            Assert.True(rec.HasLocalDefaultFirst);
+            Assert.Equal((LocalClosedPriority)0, rec.LocalDefaultFirst);
+            Assert.True(rec.HasLocalExplicit);
+            Assert.Equal((LocalClosedPriority)777, rec.LocalExplicit);
+            Assert.True(rec.HasNestedDefaultFirst);
+            Assert.Equal((DefaultsAndClosedRecord.Types.NestedClosedMode)(-99), rec.NestedDefaultFirst);
+            Assert.True(rec.HasNestedExplicit);
+            Assert.Equal(DefaultsAndClosedRecord.Types.NestedClosedMode.Alt, rec.NestedExplicit);
+            Assert.True(rec.HasImportedDefaultFirst);
+            Assert.Equal(ImportedClosedNonZero.Alpha, rec.ImportedDefaultFirst);
+            Assert.True(rec.HasImportedExplicit);
+            Assert.Equal((ImportedClosedNonZero)int.MinValue, rec.ImportedExplicit);
+            Assert.True(rec.HasImportedZeroExplicit);
+            Assert.Equal(ImportedClosedZero.Unspecified, rec.ImportedZeroExplicit);
+            Assert.Equal(DefaultsAndClosedRecord.ChoiceOneofCase.OneofClosedFirst, rec.ChoiceCase);
+            Assert.Equal((ImportedClosedNonZero)(-42), rec.OneofClosedFirst);
+            Assert.Equal(populated.RepLocalClosed, rec.RepLocalClosed);
+            Assert.Equal(populated.RepImportedClosed, rec.RepImportedClosed);
+            Assert.Equal((ImportedClosedZero)333, rec.MapStrClosed["unknown_pos"]);
+            Assert.Equal((ImportedClosedZero)(-88), rec.MapStrClosed["unknown_neg"]);
+            Assert.Equal((DefaultsAndClosedRecord.Types.NestedClosedMapVal)555, rec.MapI32NestedClosed[3]);
+            Assert.Equal((DefaultsAndClosedRecord.Types.NestedClosedMapVal)(-77), rec.MapI32NestedClosed[4]);
+        }
+
+        // Opaque read, mutation, clear, and splice on closed enums
+        var opPop = new OpaqueDefaultsAndClosedRecord(popPlugin);
+        Assert.True(opPop.HasLocalDefaultFirst);
+        Assert.Equal((LocalClosedPriority)0, opPop.LocalDefaultFirst);
+        Assert.Equal((LocalClosedPriority)777, opPop.LocalExplicit);
+        Assert.Equal((DefaultsAndClosedRecord.Types.NestedClosedMode)(-99), opPop.NestedDefaultFirst);
+        Assert.Equal((ImportedClosedNonZero)int.MinValue, opPop.ImportedExplicit);
+        Assert.Equal((ImportedClosedNonZero)(-42), opPop.OneofClosedFirst);
+        Assert.Equal((LocalClosedPriority)(-12345), opPop.RepLocalClosed[4]);
+        Assert.Equal((ImportedClosedZero)(-88), opPop.MapStrClosed["unknown_neg"]);
+        Assert.Equal((DefaultsAndClosedRecord.Types.NestedClosedMapVal)(-77), opPop.MapI32NestedClosed[4]);
+
+        DefaultsAndClosedRecordSpanView spanPop = opPop.AsSpanView();
+        Assert.Equal((LocalClosedPriority)0, spanPop.LocalDefaultFirst);
+        Assert.Equal((DefaultsAndClosedRecord.Types.NestedClosedMode)(-99), spanPop.NestedDefaultFirst);
+        Assert.Equal((ImportedClosedNonZero)int.MinValue, spanPop.ImportedExplicit);
+        Assert.Equal((ImportedClosedNonZero)(-42), spanPop.OneofClosedFirst);
+
+        opPop.ClearLocalDefaultFirst();
+        opPop.ClearImportedExplicit();
+        opPop.ClearOneofClosedFirst();
+        Assert.False(opPop.HasLocalDefaultFirst);
+        Assert.Equal(LocalClosedPriority.Low, opPop.LocalDefaultFirst);
+        Assert.False(opPop.HasImportedExplicit);
+        Assert.Equal(ImportedClosedNonZero.Neg, opPop.ImportedExplicit);
+        Assert.False(opPop.HasOneofClosedFirst);
+        Assert.Equal(ImportedClosedNonZero.Alpha, opPop.OneofClosedFirst);
+
+        DefaultsAndClosedRecord afterOpClear = DefaultsAndClosedRecord.ParseOmniBuf(opPop.MarshalOmniBuf());
+        Assert.False(afterOpClear.HasLocalDefaultFirst);
+        Assert.Equal(LocalClosedPriority.Low, afterOpClear.LocalDefaultFirst);
+        Assert.False(afterOpClear.HasImportedExplicit);
+        Assert.Equal(ImportedClosedNonZero.Neg, afterOpClear.ImportedExplicit);
+        Assert.Equal(DefaultsAndClosedRecord.ChoiceOneofCase.None, afterOpClear.ChoiceCase);
+
+        // Replace mode on reused instances must clear presence and restore closed-enum defaults
+        parsedPopPlugin.UnmarshalOmniBuf(emptyPlugin);
+        OmniBufProtobuf.Unmarshal(emptyPlugin, parsedPopRefl);
+        foreach (DefaultsAndClosedRecord rec in new[] { parsedPopPlugin, parsedPopRefl })
+        {
+            Assert.False(rec.HasLocalDefaultFirst);
+            Assert.Equal(LocalClosedPriority.Low, rec.LocalDefaultFirst);
+            Assert.False(rec.HasLocalExplicit);
+            Assert.Equal(LocalClosedPriority.Neg, rec.LocalExplicit);
+            Assert.False(rec.HasNestedDefaultFirst);
+            Assert.Equal(DefaultsAndClosedRecord.Types.NestedClosedMode.Base, rec.NestedDefaultFirst);
+            Assert.False(rec.HasImportedDefaultFirst);
+            Assert.Equal(ImportedClosedNonZero.Alpha, rec.ImportedDefaultFirst);
+            Assert.False(rec.HasImportedExplicit);
+            Assert.Equal(ImportedClosedNonZero.Neg, rec.ImportedExplicit);
+            Assert.Equal(DefaultsAndClosedRecord.ChoiceOneofCase.None, rec.ChoiceCase);
+            Assert.Empty(rec.RepLocalClosed);
+            Assert.Empty(rec.MapStrClosed);
+        }
+    }
+
+    [Fact]
+    public void Edition2023_NonZeroDefaults_AllScalarsNegZeroInfNanEscapesAndOneofs_RoundTripAcrossTiers()
+    {
+        const string expectedDefaultStr = "hello\nworld\t\"quote\"\\slash\0caf\u00E9\u2603";
+        byte[] expectedDefaultStrUtf8 = Encoding.UTF8.GetBytes(expectedDefaultStr);
+        byte[] expectedDefaultBytes = new byte[] { 0x00, 0x01, 0xFE, 0xFF, 0x0A, 0x09, 0x5C, 0x22, 0x27, 0x61, 0x62, 0x63 };
+        byte[] expectedOneofBytes = new byte[] { 0x00, 0xFF, 0xAB };
+        byte[] expectedChildRaw = new byte[] { 0x00, 0xFF };
+        const uint negZeroF32Bits = 0x8000_0000u;
+        const ulong negZeroF64Bits = 0x8000_0000_0000_0000UL;
+
+        // 1. Absent fields resolve to declared defaults across Tier 1, Tier 2, Opaque (unindexed + indexed), and SpanView
+        var empty = new DefaultsAndClosedRecord { Child = new ChildWithDefaults() };
+        byte[] emptyPlugin = empty.MarshalOmniBuf(new MarshalOptions { Deterministic = true });
+        byte[] emptyRefl = OmniBufProtobuf.Marshal(empty, new MarshalOptions { Deterministic = true });
+        Assert.Equal(emptyPlugin, emptyRefl);
+
+        DefaultsAndClosedRecord parsedEmptyPlugin = DefaultsAndClosedRecord.ParseOmniBuf(emptyPlugin);
+        DefaultsAndClosedRecord parsedEmptyRefl = OmniBufProtobuf.Unmarshal<DefaultsAndClosedRecord>(emptyPlugin);
+        foreach (DefaultsAndClosedRecord rec in new[] { parsedEmptyPlugin, parsedEmptyRefl })
+        {
+            Assert.False(rec.HasDefBool);
+            Assert.True(rec.DefBool);
+            Assert.False(rec.HasDefI32);
+            Assert.Equal(-42, rec.DefI32);
+            Assert.Equal(int.MinValue, rec.DefS32);
+            Assert.Equal(123456, rec.DefSf32);
+            Assert.Equal(long.MinValue, rec.DefI64);
+            Assert.Equal(-9876543210L, rec.DefS64);
+            Assert.Equal(long.MaxValue, rec.DefSf64);
+            Assert.Equal(uint.MaxValue, rec.DefU32);
+            Assert.Equal(305419896u, rec.DefF32);
+            Assert.Equal(ulong.MaxValue, rec.DefU64);
+            Assert.Equal(1311768467294899695UL, rec.DefF64);
+            Assert.Equal(3.25f, rec.DefFlt);
+            Assert.False(rec.HasDefFltNeg0);
+            Assert.Equal(negZeroF32Bits, BitConverter.SingleToUInt32Bits(rec.DefFltNeg0));
+            Assert.True(float.IsPositiveInfinity(rec.DefFltInf));
+            Assert.True(float.IsNegativeInfinity(rec.DefFltNinf));
+            Assert.True(float.IsNaN(rec.DefFltNan));
+            Assert.Equal(-123.456d, rec.DefDbl);
+            Assert.False(rec.HasDefDblNeg0);
+            Assert.Equal(negZeroF64Bits, BitConverter.DoubleToUInt64Bits(rec.DefDblNeg0));
+            Assert.True(double.IsPositiveInfinity(rec.DefDblInf));
+            Assert.True(double.IsNegativeInfinity(rec.DefDblNinf));
+            Assert.True(double.IsNaN(rec.DefDblNan));
+            Assert.False(rec.HasDefStr);
+            Assert.Equal(expectedDefaultStr, rec.DefStr);
+            Assert.False(rec.HasDefBytes);
+            Assert.Equal(expectedDefaultBytes, rec.DefBytes.ToByteArray());
+
+            // Fast-sequential child defaults
+            Assert.NotNull(rec.Child);
+            Assert.False(rec.Child.HasLabel);
+            Assert.Equal("child-default", rec.Child.Label);
+            Assert.False(rec.Child.HasState);
+            Assert.Equal(ImportedClosedNonZero.Alpha, rec.Child.State);
+            Assert.False(rec.Child.HasNegZero);
+            Assert.Equal(negZeroF64Bits, BitConverter.DoubleToUInt64Bits(rec.Child.NegZero));
+            Assert.False(rec.Child.HasFlag);
+            Assert.True(rec.Child.Flag);
+            Assert.False(rec.Child.HasRaw);
+            Assert.Equal(expectedChildRaw, rec.Child.Raw.ToByteArray());
+            Assert.False(rec.Child.HasRetries);
+            Assert.Equal(5, rec.Child.Retries);
+
+            // Inactive oneof branch defaults
+            Assert.Equal(DefaultsAndClosedRecord.ChoiceOneofCase.None, rec.ChoiceCase);
+            Assert.Equal(77, rec.OneofI32);
+            Assert.True(rec.OneofBool);
+            Assert.Equal(negZeroF64Bits, BitConverter.DoubleToUInt64Bits(rec.OneofNeg0));
+            Assert.Equal("oneof-def", rec.OneofStr);
+            Assert.Equal(expectedOneofBytes, rec.OneofBytes.ToByteArray());
+        }
+
+        // Opaque view (exercises both unindexed first read and indexed subsequent reads)
+        var opEmpty = new OpaqueDefaultsAndClosedRecord(emptyPlugin);
+        Assert.False(opEmpty.HasDefBool);
+        Assert.True(opEmpty.DefBool);
+        Assert.Equal(-42, opEmpty.DefI32);
+        Assert.Equal(int.MinValue, opEmpty.DefS32);
+        Assert.Equal(123456, opEmpty.DefSf32);
+        Assert.Equal(long.MinValue, opEmpty.DefI64);
+        Assert.Equal(-9876543210L, opEmpty.DefS64);
+        Assert.Equal(long.MaxValue, opEmpty.DefSf64);
+        Assert.Equal(uint.MaxValue, opEmpty.DefU32);
+        Assert.Equal(305419896u, opEmpty.DefF32);
+        Assert.Equal(ulong.MaxValue, opEmpty.DefU64);
+        Assert.Equal(1311768467294899695UL, opEmpty.DefF64);
+        Assert.Equal(3.25f, opEmpty.DefFlt);
+        Assert.Equal(negZeroF32Bits, BitConverter.SingleToUInt32Bits(opEmpty.DefFltNeg0));
+        Assert.True(float.IsPositiveInfinity(opEmpty.DefFltInf));
+        Assert.True(float.IsNegativeInfinity(opEmpty.DefFltNinf));
+        Assert.True(float.IsNaN(opEmpty.DefFltNan));
+        Assert.Equal(-123.456d, opEmpty.DefDbl);
+        Assert.Equal(negZeroF64Bits, BitConverter.DoubleToUInt64Bits(opEmpty.DefDblNeg0));
+        Assert.True(double.IsPositiveInfinity(opEmpty.DefDblInf));
+        Assert.True(double.IsNegativeInfinity(opEmpty.DefDblNinf));
+        Assert.True(double.IsNaN(opEmpty.DefDblNan));
+        Assert.Equal(expectedDefaultStr, opEmpty.DefStr);
+        byte[] opDefBytesCopy = opEmpty.DefBytes;
+        Assert.Equal(expectedDefaultBytes, opDefBytesCopy);
+        // Mutating the returned default byte[] copy must not corrupt cached defaults
+        opDefBytesCopy[0] = 0x7F;
+        Assert.Equal(expectedDefaultBytes, opEmpty.DefBytes);
+        Assert.Equal(expectedDefaultBytes, opEmpty.GetDefBytesSpan().ToArray());
+        Assert.Equal("child-default", opEmpty.GetChildLabel());
+        Assert.Equal(77, opEmpty.OneofI32);
+        Assert.True(opEmpty.OneofBool);
+        Assert.Equal(negZeroF64Bits, BitConverter.DoubleToUInt64Bits(opEmpty.OneofNeg0));
+        Assert.Equal("oneof-def", opEmpty.OneofStr);
+        Assert.Equal(expectedOneofBytes, opEmpty.OneofBytes);
+        Assert.Equal(expectedOneofBytes, opEmpty.GetOneofBytesSpan().ToArray());
+        // Re-read first field after index build
+        Assert.True(opEmpty.DefBool);
+
+        // SpanView defaults
+        DefaultsAndClosedRecordSpanView spanEmpty = opEmpty.AsSpanView();
+        Assert.True(spanEmpty.DefBool);
+        Assert.Equal(-42, spanEmpty.DefI32);
+        Assert.Equal(int.MinValue, spanEmpty.DefS32);
+        Assert.Equal(long.MinValue, spanEmpty.DefI64);
+        Assert.Equal(uint.MaxValue, spanEmpty.DefU32);
+        Assert.Equal(ulong.MaxValue, spanEmpty.DefU64);
+        Assert.Equal(3.25f, spanEmpty.DefFlt);
+        Assert.Equal(negZeroF32Bits, BitConverter.SingleToUInt32Bits(spanEmpty.DefFltNeg0));
+        Assert.True(float.IsPositiveInfinity(spanEmpty.DefFltInf));
+        Assert.True(float.IsNegativeInfinity(spanEmpty.DefFltNinf));
+        Assert.True(float.IsNaN(spanEmpty.DefFltNan));
+        Assert.Equal(-123.456d, spanEmpty.DefDbl);
+        Assert.Equal(negZeroF64Bits, BitConverter.DoubleToUInt64Bits(spanEmpty.DefDblNeg0));
+        Assert.True(double.IsPositiveInfinity(spanEmpty.DefDblInf));
+        Assert.True(double.IsNegativeInfinity(spanEmpty.DefDblNinf));
+        Assert.True(double.IsNaN(spanEmpty.DefDblNan));
+        Assert.Equal(expectedDefaultStr, spanEmpty.DefStr);
+        Assert.Equal(expectedDefaultStrUtf8, spanEmpty.GetDefStrUtf8Span().ToArray());
+        Assert.Equal(expectedDefaultBytes, spanEmpty.DefBytes.ToArray());
+        Assert.Equal(77, spanEmpty.OneofI32);
+        Assert.True(spanEmpty.OneofBool);
+        Assert.Equal(negZeroF64Bits, BitConverter.DoubleToUInt64Bits(spanEmpty.OneofNeg0));
+        Assert.Equal("oneof-def", spanEmpty.OneofStr);
+        Assert.Equal(expectedOneofBytes, spanEmpty.OneofBytes.ToArray());
+        Assert.True(spanEmpty.TryGetChild(out ChildWithDefaultsSpanView childSpan));
+        Assert.Equal("child-default", childSpan.Label);
+        Assert.Equal(ImportedClosedNonZero.Alpha, childSpan.State);
+        Assert.Equal(negZeroF64Bits, BitConverter.DoubleToUInt64Bits(childSpan.NegZero));
+        Assert.True(childSpan.Flag);
+        Assert.Equal(expectedChildRaw, childSpan.Raw.ToArray());
+        Assert.Equal(5, childSpan.Retries);
+
+        // 2. Present fields explicitly set to their OWN declared defaults MUST still be emitted on wire
+        var equalToDefault = new DefaultsAndClosedRecord
+        {
+            DefBool = true,
+            DefI32 = -42,
+            DefFltNeg0 = -0.0f,
+            DefFltInf = float.PositiveInfinity,
+            DefFltNinf = float.NegativeInfinity,
+            DefFltNan = float.NaN,
+            DefDblNeg0 = -0.0d,
+            DefDblInf = double.PositiveInfinity,
+            DefDblNinf = double.NegativeInfinity,
+            DefDblNan = double.NaN,
+            DefStr = expectedDefaultStr,
+            DefBytes = ByteString.CopyFrom(expectedDefaultBytes),
+            LocalDefaultFirst = LocalClosedPriority.Low,
+            OneofNeg0 = -0.0d,
+            Child = new ChildWithDefaults
+            {
+                Label = "child-default",
+                State = ImportedClosedNonZero.Alpha,
+                NegZero = -0.0d,
+                Flag = true,
+                Raw = ByteString.CopyFrom(expectedChildRaw),
+                Retries = 5,
+            },
+        };
+        byte[] eqDefPlugin = equalToDefault.MarshalOmniBuf(new MarshalOptions { Deterministic = true });
+        byte[] eqDefRefl = OmniBufProtobuf.Marshal(equalToDefault, new MarshalOptions { Deterministic = true });
+        Assert.Equal(eqDefPlugin, eqDefRefl);
+        Assert.True(eqDefPlugin.Length > emptyPlugin.Length);
+
+        DefaultsAndClosedRecord parsedEqPlugin = DefaultsAndClosedRecord.ParseOmniBuf(eqDefPlugin);
+        DefaultsAndClosedRecord parsedEqRefl = OmniBufProtobuf.Unmarshal<DefaultsAndClosedRecord>(eqDefPlugin);
+        foreach (DefaultsAndClosedRecord rec in new[] { parsedEqPlugin, parsedEqRefl })
+        {
+            Assert.True(rec.HasDefBool);
+            Assert.True(rec.DefBool);
+            Assert.True(rec.HasDefI32);
+            Assert.Equal(-42, rec.DefI32);
+            Assert.True(rec.HasDefFltNeg0);
+            Assert.Equal(negZeroF32Bits, BitConverter.SingleToUInt32Bits(rec.DefFltNeg0));
+            Assert.True(rec.HasDefFltInf);
+            Assert.True(float.IsPositiveInfinity(rec.DefFltInf));
+            Assert.True(rec.HasDefFltNinf);
+            Assert.True(float.IsNegativeInfinity(rec.DefFltNinf));
+            Assert.True(rec.HasDefFltNan);
+            Assert.True(float.IsNaN(rec.DefFltNan));
+            Assert.True(rec.HasDefDblNeg0);
+            Assert.Equal(negZeroF64Bits, BitConverter.DoubleToUInt64Bits(rec.DefDblNeg0));
+            Assert.True(rec.HasDefDblNan);
+            Assert.True(double.IsNaN(rec.DefDblNan));
+            Assert.True(rec.HasDefStr);
+            Assert.Equal(expectedDefaultStr, rec.DefStr);
+            Assert.True(rec.HasDefBytes);
+            Assert.Equal(expectedDefaultBytes, rec.DefBytes.ToByteArray());
+            Assert.True(rec.HasLocalDefaultFirst);
+            Assert.Equal(LocalClosedPriority.Low, rec.LocalDefaultFirst);
+            Assert.Equal(DefaultsAndClosedRecord.ChoiceOneofCase.OneofNeg0, rec.ChoiceCase);
+            Assert.Equal(negZeroF64Bits, BitConverter.DoubleToUInt64Bits(rec.OneofNeg0));
+            Assert.True(rec.Child.HasLabel);
+            Assert.True(rec.Child.HasNegZero);
+            Assert.Equal(negZeroF64Bits, BitConverter.DoubleToUInt64Bits(rec.Child.NegZero));
+            Assert.True(rec.Child.HasFlag);
+            Assert.True(rec.Child.HasRaw);
+            Assert.True(rec.Child.HasRetries);
+        }
+
+        // 3. Present fields explicitly set to 0 / +0.0 / false / "" / empty bytes override non-zero defaults
+        var explicitZeros = new DefaultsAndClosedRecord
+        {
+            DefBool = false,
+            DefI32 = 0,
+            DefS32 = 0,
+            DefSf32 = 0,
+            DefI64 = 0,
+            DefS64 = 0,
+            DefSf64 = 0,
+            DefU32 = 0,
+            DefF32 = 0,
+            DefU64 = 0,
+            DefF64 = 0,
+            DefFlt = 0.0f,
+            DefFltNeg0 = 0.0f,
+            DefFltInf = 0.0f,
+            DefFltNinf = 0.0f,
+            DefFltNan = 0.0f,
+            DefDbl = 0.0d,
+            DefDblNeg0 = 0.0d,
+            DefDblInf = 0.0d,
+            DefDblNinf = 0.0d,
+            DefDblNan = 0.0d,
+            DefStr = string.Empty,
+            DefBytes = ByteString.Empty,
+            OneofNeg0 = 0.0d,
+            Child = new ChildWithDefaults
+            {
+                Label = string.Empty,
+                State = (ImportedClosedNonZero)0,
+                NegZero = 0.0d,
+                Flag = false,
+                Raw = ByteString.Empty,
+                Retries = 0,
+            },
+        };
+        byte[] zerosPlugin = explicitZeros.MarshalOmniBuf(new MarshalOptions { Deterministic = true });
+        byte[] zerosRefl = OmniBufProtobuf.Marshal(explicitZeros, new MarshalOptions { Deterministic = true });
+        Assert.Equal(zerosPlugin, zerosRefl);
+
+        DefaultsAndClosedRecord parsedZerosPlugin = DefaultsAndClosedRecord.ParseOmniBuf(zerosPlugin);
+        DefaultsAndClosedRecord parsedZerosRefl = OmniBufProtobuf.Unmarshal<DefaultsAndClosedRecord>(zerosPlugin);
+        foreach (DefaultsAndClosedRecord rec in new[] { parsedZerosPlugin, parsedZerosRefl })
+        {
+            Assert.True(rec.HasDefBool);
+            Assert.False(rec.DefBool);
+            Assert.True(rec.HasDefI32);
+            Assert.Equal(0, rec.DefI32);
+            Assert.True(rec.HasDefFltNeg0);
+            Assert.Equal(0u, BitConverter.SingleToUInt32Bits(rec.DefFltNeg0));
+            Assert.True(rec.HasDefDblNeg0);
+            Assert.Equal(0UL, BitConverter.DoubleToUInt64Bits(rec.DefDblNeg0));
+            Assert.True(rec.HasDefStr);
+            Assert.Equal(string.Empty, rec.DefStr);
+            Assert.True(rec.HasDefBytes);
+            Assert.Empty(rec.DefBytes);
+            Assert.Equal(DefaultsAndClosedRecord.ChoiceOneofCase.OneofNeg0, rec.ChoiceCase);
+            Assert.Equal(0UL, BitConverter.DoubleToUInt64Bits(rec.OneofNeg0));
+            Assert.True(rec.Child.HasLabel);
+            Assert.Equal(string.Empty, rec.Child.Label);
+            Assert.True(rec.Child.HasNegZero);
+            Assert.Equal(0UL, BitConverter.DoubleToUInt64Bits(rec.Child.NegZero));
+            Assert.True(rec.Child.HasFlag);
+            Assert.False(rec.Child.Flag);
+            Assert.True(rec.Child.HasRaw);
+            Assert.Empty(rec.Child.Raw);
+            Assert.True(rec.Child.HasRetries);
+            Assert.Equal(0, rec.Child.Retries);
+        }
+
+        // Opaque and SpanView read explicit zeros (including +0.0 vs -0.0) and clear back to defaults
+        var opZeros = new OpaqueDefaultsAndClosedRecord(zerosPlugin);
+        Assert.True(opZeros.HasDefBool);
+        Assert.False(opZeros.DefBool);
+        Assert.Equal(0u, BitConverter.SingleToUInt32Bits(opZeros.DefFltNeg0));
+        Assert.Equal(0UL, BitConverter.DoubleToUInt64Bits(opZeros.DefDblNeg0));
+        Assert.Equal(string.Empty, opZeros.DefStr);
+        Assert.Empty(opZeros.DefBytes);
+        Assert.Empty(opZeros.GetDefBytesSpan().ToArray());
+        Assert.Equal(string.Empty, opZeros.GetChildLabel());
+        Assert.Equal(0UL, BitConverter.DoubleToUInt64Bits(opZeros.OneofNeg0));
+
+        DefaultsAndClosedRecordSpanView spanZeros = opZeros.AsSpanView();
+        Assert.False(spanZeros.DefBool);
+        Assert.Equal(0u, BitConverter.SingleToUInt32Bits(spanZeros.DefFltNeg0));
+        Assert.Equal(0UL, BitConverter.DoubleToUInt64Bits(spanZeros.DefDblNeg0));
+        Assert.Equal(string.Empty, spanZeros.DefStr);
+        Assert.Empty(spanZeros.GetDefStrUtf8Span().ToArray());
+        Assert.Empty(spanZeros.DefBytes.ToArray());
+        Assert.Equal(0UL, BitConverter.DoubleToUInt64Bits(spanZeros.OneofNeg0));
+
+        opZeros.ClearDefBool();
+        opZeros.ClearDefFltNeg0();
+        opZeros.ClearDefDblNeg0();
+        opZeros.ClearDefStr();
+        opZeros.ClearDefBytes();
+        opZeros.ClearOneofNeg0();
+        Assert.False(opZeros.HasDefBool);
+        Assert.True(opZeros.DefBool);
+        Assert.Equal(negZeroF32Bits, BitConverter.SingleToUInt32Bits(opZeros.DefFltNeg0));
+        Assert.Equal(negZeroF64Bits, BitConverter.DoubleToUInt64Bits(opZeros.DefDblNeg0));
+        Assert.Equal(expectedDefaultStr, opZeros.DefStr);
+        Assert.Equal(expectedDefaultBytes, opZeros.DefBytes);
+        Assert.Equal(expectedDefaultBytes, opZeros.GetDefBytesSpan().ToArray());
+        Assert.Equal(negZeroF64Bits, BitConverter.DoubleToUInt64Bits(opZeros.OneofNeg0));
+
+        DefaultsAndClosedRecord afterOpClear = DefaultsAndClosedRecord.ParseOmniBuf(opZeros.MarshalOmniBuf());
+        Assert.False(afterOpClear.HasDefBool);
+        Assert.True(afterOpClear.DefBool);
+        Assert.False(afterOpClear.HasDefFltNeg0);
+        Assert.Equal(negZeroF32Bits, BitConverter.SingleToUInt32Bits(afterOpClear.DefFltNeg0));
+        Assert.False(afterOpClear.HasDefDblNeg0);
+        Assert.Equal(negZeroF64Bits, BitConverter.DoubleToUInt64Bits(afterOpClear.DefDblNeg0));
+        Assert.False(afterOpClear.HasDefStr);
+        Assert.Equal(expectedDefaultStr, afterOpClear.DefStr);
+        Assert.False(afterOpClear.HasDefBytes);
+        Assert.Equal(expectedDefaultBytes, afterOpClear.DefBytes.ToByteArray());
+        Assert.Equal(DefaultsAndClosedRecord.ChoiceOneofCase.None, afterOpClear.ChoiceCase);
+
+        // 4. Replace mode on reused instances (both general message AND fast-sequential child) resets absent fields to defaults
+        parsedZerosPlugin.UnmarshalOmniBuf(emptyPlugin);
+        OmniBufProtobuf.Unmarshal(emptyPlugin, parsedZerosRefl);
+        foreach (DefaultsAndClosedRecord rec in new[] { parsedZerosPlugin, parsedZerosRefl })
+        {
+            Assert.False(rec.HasDefBool);
+            Assert.True(rec.DefBool);
+            Assert.False(rec.HasDefI32);
+            Assert.Equal(-42, rec.DefI32);
+            Assert.False(rec.HasDefFltNeg0);
+            Assert.Equal(negZeroF32Bits, BitConverter.SingleToUInt32Bits(rec.DefFltNeg0));
+            Assert.False(rec.HasDefDblNeg0);
+            Assert.Equal(negZeroF64Bits, BitConverter.DoubleToUInt64Bits(rec.DefDblNeg0));
+            Assert.False(rec.HasDefDblNan);
+            Assert.True(double.IsNaN(rec.DefDblNan));
+            Assert.False(rec.HasDefStr);
+            Assert.Equal(expectedDefaultStr, rec.DefStr);
+            Assert.False(rec.HasDefBytes);
+            Assert.Equal(expectedDefaultBytes, rec.DefBytes.ToByteArray());
+            Assert.Equal(DefaultsAndClosedRecord.ChoiceOneofCase.None, rec.ChoiceCase);
+            Assert.Equal(negZeroF64Bits, BitConverter.DoubleToUInt64Bits(rec.OneofNeg0));
+        }
+
+        // Direct replace mode on fast-sequential ChildWithDefaults
+        var reusedChildPlugin = new ChildWithDefaults
+        {
+            Label = "override",
+            State = (ImportedClosedNonZero)(-9),
+            NegZero = 0.0d,
+            Flag = false,
+            Raw = ByteString.Empty,
+            Retries = 0,
+        };
+        ChildWithDefaults reusedChildRefl = reusedChildPlugin.Clone();
+        reusedChildPlugin.UnmarshalOmniBuf(ReadOnlySpan<byte>.Empty);
+        OmniBufProtobuf.Unmarshal(ReadOnlySpan<byte>.Empty, reusedChildRefl);
+        foreach (ChildWithDefaults c in new[] { reusedChildPlugin, reusedChildRefl })
+        {
+            Assert.False(c.HasLabel);
+            Assert.Equal("child-default", c.Label);
+            Assert.False(c.HasState);
+            Assert.Equal(ImportedClosedNonZero.Alpha, c.State);
+            Assert.False(c.HasNegZero);
+            Assert.Equal(negZeroF64Bits, BitConverter.DoubleToUInt64Bits(c.NegZero));
+            Assert.False(c.HasFlag);
+            Assert.True(c.Flag);
+            Assert.False(c.HasRaw);
+            Assert.Equal(expectedChildRaw, c.Raw.ToByteArray());
+            Assert.False(c.HasRetries);
+            Assert.Equal(5, c.Retries);
+        }
+    }
+
+    [Fact]
     public void Editions_RejectedFeatures_FailConsistentlyInBothPluginAndReflection()
     {
-        // 1. Declared CLOSED enum (same file)
-        AssertRejectedInBoth(
-            new ClosedEnumHolder { State = ClosedState.On },
-            new[] { ClosedEnumHolder.Descriptor.File.ToProto() },
-            ClosedEnumHolder.Descriptor.File.Name,
-            "CLOSED");
-
-        // 2. Cross-file CLOSED enum reference
-        AssertRejectedInBoth(
-            new CrossFileClosedHolder { State = ClosedState.On },
-            new[]
-            {
-                ClosedEnumHolder.Descriptor.File.ToProto(),
-                CrossFileClosedHolder.Descriptor.File.ToProto(),
-            },
-            CrossFileClosedHolder.Descriptor.File.Name,
-            "CLOSED");
-
-        // 3. LEGACY_REQUIRED field presence
+        // 1. LEGACY_REQUIRED field presence
         AssertRejectedInBoth(
             new LegacyRequiredMsg { ReqId = 1 },
             new[] { LegacyRequiredMsg.Descriptor.File.ToProto() },
             LegacyRequiredMsg.Descriptor.File.Name,
             "LEGACY_REQUIRED");
 
-        // 4. utf8_validation = NONE on singular string
+        // 2. utf8_validation = NONE on singular string
         AssertRejectedInBoth(
             new Utf8NoneScalarMsg { Raw = "ok" },
             new[] { Utf8NoneScalarMsg.Descriptor.File.ToProto() },
             Utf8NoneScalarMsg.Descriptor.File.Name,
             "UTF-8");
 
-        // 5. utf8_validation = NONE on repeated string
+        // 3. utf8_validation = NONE on repeated string
         var utf8Rep = new Utf8NoneRepeatedMsg();
         utf8Rep.Items.Add("ok");
         AssertRejectedInBoth(
@@ -465,7 +1038,7 @@ public sealed class EditionsTests
             Utf8NoneRepeatedMsg.Descriptor.File.Name,
             "UTF-8");
 
-        // 6. utf8_validation = NONE on map<string, int32> key
+        // 4. utf8_validation = NONE on map<string, int32> key
         var utf8MapKey = new Utf8NoneMapKeyMsg();
         utf8MapKey.Labels["k"] = 1;
         AssertRejectedInBoth(
@@ -474,7 +1047,7 @@ public sealed class EditionsTests
             Utf8NoneMapKeyMsg.Descriptor.File.Name,
             "UTF-8");
 
-        // 7. utf8_validation = NONE on map<int32, string> value
+        // 5. utf8_validation = NONE on map<int32, string> value
         var utf8MapVal = new Utf8NoneMapValMsg();
         utf8MapVal.Names[1] = "v";
         AssertRejectedInBoth(
@@ -483,14 +1056,7 @@ public sealed class EditionsTests
             Utf8NoneMapValMsg.Descriptor.File.Name,
             "UTF-8");
 
-        // 8. Custom non-zero default in Editions
-        AssertRejectedInBoth(
-            new NonZeroDefaultMsg { Retries = 5 },
-            new[] { NonZeroDefaultMsg.Descriptor.File.ToProto() },
-            NonZeroDefaultMsg.Descriptor.File.Name,
-            "default");
-
-        // 9. Proto2 group must remain rejected while Editions DELIMITED succeeds
+        // 6. Proto2 group must remain rejected while Editions DELIMITED succeeds
         AssertRejectedInBoth(
             new Proto2GroupMsg { LegacyGroup = new Proto2GroupMsg.Types.LegacyGroup { A = 1 } },
             new[] { Proto2GroupMsg.Descriptor.File.ToProto() },
@@ -582,7 +1148,7 @@ public sealed class EditionsTests
         Assert.NotNull(oneofErr);
         Assert.Contains("LEGACY_REQUIRED", oneofErr, StringComparison.OrdinalIgnoreCase);
 
-        // Cross-file proto2 enum referenced by an Editions file must be rejected as CLOSED
+        // Cross-file proto2 enum (implicitly CLOSED with non-zero first value) referenced by Editions succeeds
         var proto2EnumFile = new FileDescriptorProto
         {
             Name = "dep_p2_enum.proto",
@@ -590,7 +1156,7 @@ public sealed class EditionsTests
             Syntax = "proto2",
         };
         var p2Enum = new EnumDescriptorProto { Name = "LegacyClosed" };
-        p2Enum.Value.Add(new EnumValueDescriptorProto { Name = "LEGACY_CLOSED_ZERO", Number = 0 });
+        p2Enum.Value.Add(new EnumValueDescriptorProto { Name = "LEGACY_CLOSED_FIRST", Number = 7 });
         proto2EnumFile.EnumType.Add(p2Enum);
 
         var edUsingP2Enum = new FileDescriptorProto
@@ -612,11 +1178,12 @@ public sealed class EditionsTests
         });
         edUsingP2Enum.MessageType.Add(edMsg);
 
-        (string? crossP2Err, _) = OmniBuf.ProtocGen.Program.GenerateCode(
+        (string? crossP2Err, List<(string Name, string Content)> crossP2Files) = OmniBuf.ProtocGen.Program.GenerateCode(
             new[] { edUsingP2Enum.Name },
             new[] { proto2EnumFile, edUsingP2Enum });
-        Assert.NotNull(crossP2Err);
-        Assert.Contains("CLOSED", crossP2Err, StringComparison.OrdinalIgnoreCase);
+        Assert.Null(crossP2Err);
+        Assert.Single(crossP2Files);
+        Assert.Contains("(global::Omnibuf.Test.Depp2.LegacyClosed)(7)", crossP2Files[0].Content, StringComparison.Ordinal);
 
         // Editions file with utf8_validation = NONE and no string fields must succeed
         var utf8NoStrings = new FileDescriptorProto
@@ -653,7 +1220,7 @@ public sealed class EditionsTests
         Assert.Null(noStrErr);
         Assert.Single(noStrFiles);
 
-        // Unused declared CLOSED enum (top-level and nested) rejected in plugin and reflection
+        // Unused declared CLOSED enum (top-level) is allowed in both plugin and reflection
         var unusedTopClosed = new FileDescriptorProto
         {
             Name = "unused_top_closed.proto",
@@ -679,49 +1246,53 @@ public sealed class EditionsTests
         });
         unusedTopClosed.MessageType.Add(plainMsgProto);
 
-        (string? topClosedPluginErr, _) = OmniBuf.ProtocGen.Program.GenerateCode(
+        (string? topClosedPluginErr, List<(string Name, string Content)> topClosedFiles) = OmniBuf.ProtocGen.Program.GenerateCode(
             new[] { unusedTopClosed.Name },
             new[] { unusedTopClosed });
-        Assert.NotNull(topClosedPluginErr);
-        Assert.Contains("CLOSED", topClosedPluginErr, StringComparison.OrdinalIgnoreCase);
+        Assert.Null(topClosedPluginErr);
+        Assert.Single(topClosedFiles);
 
-        FileDescriptor unusedTopClosedFd = BuildSyntheticFileDescriptor(unusedTopClosed, includeEnum: typeof(ClosedState));
-        var unusedTopClosedEx = Assert.Throws<OmniBufException>(
-            () => OmniBufProtobuf.Marshal(new SyntheticEditionMessage(unusedTopClosedFd.MessageTypes[0]) { X = 1 }));
-        Assert.Contains("CLOSED", unusedTopClosedEx.Message, StringComparison.OrdinalIgnoreCase);
+        FileDescriptor unusedTopClosedFd = BuildSyntheticFileDescriptor(unusedTopClosed, includeEnum: typeof(ImportedClosedZero));
+        byte[] topClosedWire = OmniBufProtobuf.Marshal(new SyntheticEditionMessage(unusedTopClosedFd.MessageTypes[0]) { X = 1 });
+        Assert.NotEmpty(topClosedWire);
 
-        // Editions non-zero defaults (bool, string, negative zero double) rejected in plugin and reflection
-        foreach ((FieldDescriptorProto.Types.Type ft, string badDefault) in new[]
+        // Editions non-zero defaults (bool, string, negative zero double, inf, -inf, nan) succeed in plugin
+        foreach ((FieldDescriptorProto.Types.Type ft, string defVal, string expectedLiteral) in new[]
         {
-            (FieldDescriptorProto.Types.Type.Bool, "true"),
-            (FieldDescriptorProto.Types.Type.String, "abc"),
-            (FieldDescriptorProto.Types.Type.Double, "-0.0"),
+            (FieldDescriptorProto.Types.Type.Bool, "true", "true"),
+            (FieldDescriptorProto.Types.Type.String, "abc", "\"abc\""),
+            (FieldDescriptorProto.Types.Type.Double, "-0.0", "-0.0d"),
+            (FieldDescriptorProto.Types.Type.Float, "-0.0", "-0.0f"),
+            (FieldDescriptorProto.Types.Type.Double, "inf", "double.PositiveInfinity"),
+            (FieldDescriptorProto.Types.Type.Double, "-inf", "double.NegativeInfinity"),
+            (FieldDescriptorProto.Types.Type.Double, "nan", "double.NaN"),
         })
         {
-            var badDefFile = new FileDescriptorProto
+            var customDefFile = new FileDescriptorProto
             {
-                Name = $"bad_def_{ft}.proto",
-                Package = "omnibuf.test.baddef",
+                Name = $"ok_def_{ft}_{defVal.Replace("-", "neg", StringComparison.Ordinal)}.proto",
+                Package = "omnibuf.test.okdef",
                 Syntax = "editions",
                 Edition = (Edition)1002,
             };
-            var badDefMsg = new DescriptorProto { Name = "BadDefMsg" };
-            badDefMsg.Field.Add(new FieldDescriptorProto
+            var customDefMsg = new DescriptorProto { Name = "OkDefMsg" };
+            customDefMsg.Field.Add(new FieldDescriptorProto
             {
                 Name = "v",
                 JsonName = "v",
                 Number = 1,
                 Label = FieldDescriptorProto.Types.Label.Optional,
                 Type = ft,
-                DefaultValue = badDefault,
+                DefaultValue = defVal,
             });
-            badDefFile.MessageType.Add(badDefMsg);
+            customDefFile.MessageType.Add(customDefMsg);
 
-            (string? badDefErr, _) = OmniBuf.ProtocGen.Program.GenerateCode(
-                new[] { badDefFile.Name },
-                new[] { badDefFile });
-            Assert.NotNull(badDefErr);
-            Assert.Contains("default", badDefErr, StringComparison.OrdinalIgnoreCase);
+            (string? defErr, List<(string Name, string Content)> defFiles) = OmniBuf.ProtocGen.Program.GenerateCode(
+                new[] { customDefFile.Name },
+                new[] { customDefFile });
+            Assert.Null(defErr);
+            Assert.Single(defFiles);
+            Assert.Contains(expectedLiteral, defFiles[0].Content, StringComparison.Ordinal);
         }
 
         // Unsupported editions (0, 1003, 9999) rejected in BOTH plugin AND OmniBufProtobuf

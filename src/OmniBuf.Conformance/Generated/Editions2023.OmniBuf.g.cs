@@ -1303,7 +1303,7 @@ public sealed class OpaqueTestEditions2023
 
     public bool ExplicitBool
     {
-        get => IsDirty(2u) ? (_dirty!.present_ExplicitBool ? _dirty.f_ExplicitBool! : false) : (GetOrBuildIndex() is { } idx ? (OmniBufOpaque.TryReadBoolIndexed(idx, _raw, 2u, out bool vi) && vi) : (OmniBufOpaque.TryReadBool(_raw, 2u, out bool v) && v));
+        get => IsDirty(2u) ? (_dirty!.present_ExplicitBool ? _dirty.f_ExplicitBool! : false) : (GetOrBuildIndex() is { } idx ? (OmniBufOpaque.TryReadBoolIndexed(idx, _raw, 2u, out bool vi) ? vi : false) : (OmniBufOpaque.TryReadBool(_raw, 2u, out bool v) ? v : false));
         set
         {
             DirtyState d = EnsureDirty();
@@ -1348,7 +1348,7 @@ public sealed class OpaqueTestEditions2023
             MarkDirty(4u);
         }
     }
-    public ReadOnlySpan<byte> GetExplicitBytesSpan() => (IsDirty(4u) ? (_dirty!.present_ExplicitBytes ? (_dirty.f_ExplicitBytes ?? Array.Empty<byte>()) : Array.Empty<byte>()) : (OmniBufOpaque.TryReadBytesSpan(_raw, 4u, out ReadOnlySpan<byte> sp) ? sp : ReadOnlySpan<byte>.Empty));
+    public ReadOnlySpan<byte> GetExplicitBytesSpan() => IsDirty(4u) ? (_dirty!.present_ExplicitBytes ? (_dirty.f_ExplicitBytes ?? Array.Empty<byte>()).AsSpan() : ReadOnlySpan<byte>.Empty) : (OmniBufOpaque.TryReadBytesSpan(_raw, 4u, out ReadOnlySpan<byte> sp) ? sp : ReadOnlySpan<byte>.Empty);
     public bool HasExplicitBytes => IsDirty(4u) ? _dirty!.present_ExplicitBytes : OmniBufOpaque.LocateFieldMask(_raw, 4u, (ushort)(1 << (byte)OmniBufWireType.Bytes), out _, out _);
     public void ClearExplicitBytes()
     {
@@ -1376,7 +1376,7 @@ public sealed class OpaqueTestEditions2023
 
     public global::Omnibuf.Conformance.Editions2023Status Status
     {
-        get => IsDirty(6u) ? (_dirty!.present_Status ? _dirty.f_Status! : default(global::Omnibuf.Conformance.Editions2023Status)) : (GetOrBuildIndex() is { } idx ? (OmniBufOpaque.TryReadSintIndexed(idx, _raw, 6u, out long vi) ? (global::Omnibuf.Conformance.Editions2023Status)(int)vi : default) : (OmniBufOpaque.TryReadSint(_raw, 6u, out long v) ? (global::Omnibuf.Conformance.Editions2023Status)(int)v : default));
+        get => IsDirty(6u) ? (_dirty!.present_Status ? _dirty.f_Status! : default(global::Omnibuf.Conformance.Editions2023Status)) : (GetOrBuildIndex() is { } idx ? (OmniBufOpaque.TryReadSintIndexed(idx, _raw, 6u, out long vi) ? (global::Omnibuf.Conformance.Editions2023Status)(int)vi : default(global::Omnibuf.Conformance.Editions2023Status)) : (OmniBufOpaque.TryReadSint(_raw, 6u, out long v) ? (global::Omnibuf.Conformance.Editions2023Status)(int)v : default(global::Omnibuf.Conformance.Editions2023Status)));
         set
         {
             DirtyState d = EnsureDirty();
@@ -1400,7 +1400,7 @@ public sealed class OpaqueTestEditions2023
 
     public bool ImplicitFlag
     {
-        get => IsDirty(8u) ? _dirty!.f_ImplicitFlag! : (GetOrBuildIndex() is { } idx ? (OmniBufOpaque.TryReadBoolIndexed(idx, _raw, 8u, out bool vi) && vi) : (OmniBufOpaque.TryReadBool(_raw, 8u, out bool v) && v));
+        get => IsDirty(8u) ? _dirty!.f_ImplicitFlag! : (GetOrBuildIndex() is { } idx ? (OmniBufOpaque.TryReadBoolIndexed(idx, _raw, 8u, out bool vi) ? vi : false) : (OmniBufOpaque.TryReadBool(_raw, 8u, out bool v) ? v : false));
         set { EnsureDirty().f_ImplicitFlag = value; MarkDirty(8u); }
     }
 
@@ -1554,7 +1554,7 @@ public sealed class OpaqueTestEditions2023
 
     public bool ChoiceFlag
     {
-        get => GetActiveChoiceField() != 16u ? false : (IsDirty(16u) ? _dirty!.f_ChoiceFlag! : (GetOrBuildIndex() is { } idx ? (OmniBufOpaque.TryReadBoolIndexed(idx, _raw, 16u, out bool vi) && vi) : (OmniBufOpaque.TryReadBool(_raw, 16u, out bool v) && v)));
+        get => GetActiveChoiceField() != 16u ? false : (IsDirty(16u) ? _dirty!.f_ChoiceFlag! : (GetOrBuildIndex() is { } idx ? (OmniBufOpaque.TryReadBoolIndexed(idx, _raw, 16u, out bool vi) ? vi : false) : (OmniBufOpaque.TryReadBool(_raw, 16u, out bool v) ? v : false)));
         set
         {
             DirtyState d = EnsureDirty();
@@ -1986,14 +1986,14 @@ public readonly ref struct TestEditions2023SpanView
     public ReadOnlySpan<byte> RawSpan => _raw;
 
     public int ExplicitInt => OmniBufOpaque.TryReadSint(_raw, 1u, out long v) ? (int)v : 0;
-    public bool ExplicitBool => OmniBufOpaque.TryReadBool(_raw, 2u, out bool v) && v;
+    public bool ExplicitBool => OmniBufOpaque.TryReadBool(_raw, 2u, out bool v) ? v : false;
     public string ExplicitString => OmniBufOpaque.TryReadString(_raw, 3u, out string s) ? s : string.Empty;
     public ReadOnlySpan<byte> GetExplicitStringUtf8Span() => OmniBufOpaque.TryReadStringSpan(_raw, 3u, out ReadOnlySpan<byte> b) ? b : ReadOnlySpan<byte>.Empty;
     public ReadOnlySpan<byte> ExplicitBytes => OmniBufOpaque.TryReadBytesSpan(_raw, 4u, out ReadOnlySpan<byte> b) ? b : ReadOnlySpan<byte>.Empty;
     public double ExplicitDouble => OmniBufOpaque.TryReadFixed64(_raw, 5u, OmniBufWireType.Float64, out ulong v) ? BitConverter.UInt64BitsToDouble(v) : 0d;
-    public global::Omnibuf.Conformance.Editions2023Status Status => OmniBufOpaque.TryReadSint(_raw, 6u, out long v) ? (global::Omnibuf.Conformance.Editions2023Status)(int)v : default;
+    public global::Omnibuf.Conformance.Editions2023Status Status => OmniBufOpaque.TryReadSint(_raw, 6u, out long v) ? (global::Omnibuf.Conformance.Editions2023Status)(int)v : default(global::Omnibuf.Conformance.Editions2023Status);
     public int ImplicitCount => OmniBufOpaque.TryReadSint(_raw, 7u, out long v) ? (int)v : 0;
-    public bool ImplicitFlag => OmniBufOpaque.TryReadBool(_raw, 8u, out bool v) && v;
+    public bool ImplicitFlag => OmniBufOpaque.TryReadBool(_raw, 8u, out bool v) ? v : false;
     public bool TryGetChild(out global::Omnibuf.Conformance.Editions2023ChildSpanView view)
     {
         if (OmniBufOpaque.TryReadSubMsgSpan(_raw, 9u, out ReadOnlySpan<byte> sub))
@@ -2017,7 +2017,7 @@ public readonly ref struct TestEditions2023SpanView
     public int ChoiceInt => OmniBufOpaque.LocateActiveOneof(_raw, s_oneof_Choice_fields, s_oneof_Choice_masks) != 14u ? 0 : (OmniBufOpaque.TryReadSint(_raw, 14u, out long v) ? (int)v : 0);
     public string ChoiceText => OmniBufOpaque.LocateActiveOneof(_raw, s_oneof_Choice_fields, s_oneof_Choice_masks) != 15u ? string.Empty : (OmniBufOpaque.TryReadString(_raw, 15u, out string s) ? s : string.Empty);
     public ReadOnlySpan<byte> GetChoiceTextUtf8Span() => OmniBufOpaque.LocateActiveOneof(_raw, s_oneof_Choice_fields, s_oneof_Choice_masks) != 15u ? ReadOnlySpan<byte>.Empty : (OmniBufOpaque.TryReadStringSpan(_raw, 15u, out ReadOnlySpan<byte> b) ? b : ReadOnlySpan<byte>.Empty);
-    public bool ChoiceFlag => OmniBufOpaque.LocateActiveOneof(_raw, s_oneof_Choice_fields, s_oneof_Choice_masks) != 16u ? false : (OmniBufOpaque.TryReadBool(_raw, 16u, out bool v) && v);
+    public bool ChoiceFlag => OmniBufOpaque.LocateActiveOneof(_raw, s_oneof_Choice_fields, s_oneof_Choice_masks) != 16u ? false : (OmniBufOpaque.TryReadBool(_raw, 16u, out bool v) ? v : false);
     public bool TryGetChoiceChild(out global::Omnibuf.Conformance.Editions2023ChildSpanView view)
     {
         if (OmniBufOpaque.LocateActiveOneof(_raw, s_oneof_Choice_fields, s_oneof_Choice_masks) != 17u) { view = default; return false; }

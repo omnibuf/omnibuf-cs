@@ -197,14 +197,6 @@ public static class OmniBufProtobuf
         return features;
     }
 
-    private static FeatureSet ResolveEnumFeatures(EnumDescriptor ed)
-    {
-        FeatureSet parent = ed.ContainingType is not null
-            ? ResolveMessageFeatures(ed.ContainingType)
-            : ResolveFileFeatures(ed.File);
-        return MergeFeatures(parent, ed.ToProto().Options?.Features);
-    }
-
     private static FeatureSet ResolveFieldFeatures(FieldDescriptor fd, FeatureSet parentFeatures)
     {
         FeatureSet resolved = parentFeatures.Clone();
@@ -220,23 +212,6 @@ public static class OmniBufProtobuf
         }
 
         return resolved;
-    }
-
-    private static bool IsClosedEnum(EnumDescriptor ed)
-    {
-        FileDescriptorProto enumFileProto = ed.File.ToProto();
-        if (string.Equals(enumFileProto.Syntax, "proto3", StringComparison.Ordinal))
-        {
-            return false;
-        }
-
-        if (IsEditionsFile(enumFileProto))
-        {
-            FeatureSet resolved = ResolveEnumFeatures(ed);
-            return resolved.EnumType != FeatureSet.Types.EnumType.Open;
-        }
-
-        return true;
     }
 
     private static void ValidateDescriptorGraph(MessageDescriptor md, HashSet<string> visited, HashSet<string> validatedFiles)
@@ -259,34 +234,12 @@ public static class OmniBufProtobuf
                     throw new OmniBufException($"omnibuf: Protobuf extensions in {md.File.Name} are not supported");
                 }
             }
-
-            if (isEditions)
-            {
-                foreach (EnumDescriptor fileEnum in md.File.EnumTypes)
-                {
-                    if (IsClosedEnum(fileEnum))
-                    {
-                        throw new OmniBufException($"omnibuf: editions CLOSED enum {fileEnum.FullName} is not supported");
-                    }
-                }
-            }
         }
 
         DescriptorProto msgProto = md.ToProto();
         if (msgProto.Extension.Count > 0 || msgProto.ExtensionRange.Count > 0)
         {
             throw new OmniBufException($"omnibuf: Protobuf extensions on {md.FullName} are not supported");
-        }
-
-        if (isEditions)
-        {
-            foreach (EnumDescriptor nestedEnum in md.EnumTypes)
-            {
-                if (IsClosedEnum(nestedEnum))
-                {
-                    throw new OmniBufException($"omnibuf: editions CLOSED enum {nestedEnum.FullName} is not supported");
-                }
-            }
         }
 
         foreach (FieldDescriptor fd in md.Fields.InFieldNumberOrder())
@@ -296,9 +249,13 @@ public static class OmniBufProtobuf
                 throw new OmniBufException($"omnibuf: Protobuf group field {fd.FullName} is not supported");
             }
 
-            if (!IsZeroDefaultValue(fd))
+            if (fd.FieldType == FieldType.Enum && IsEditionsFile(fd.EnumType.File))
             {
-                throw new OmniBufException($"omnibuf: custom non-zero default value on {fd.FullName} is not supported");
+                FileDescriptorProto enumFileProto = fd.EnumType.File.ToProto();
+                if (!IsSupportedEdition(enumFileProto.Edition))
+                {
+                    throw new OmniBufException($"omnibuf: unsupported protobuf edition {enumFileProto.Edition} in {fd.EnumType.File.Name}");
+                }
             }
 
             FeatureSet? fieldFeatures = isEditions ? ResolveFieldFeatures(fd, msgFeatures!) : null;
@@ -315,11 +272,6 @@ public static class OmniBufProtobuf
                 {
                     throw new OmniBufException($"omnibuf: editions UTF-8 validation NONE on {fd.FullName} is not supported");
                 }
-
-                if (fd.FieldType == FieldType.Enum && IsClosedEnum(fd.EnumType))
-                {
-                    throw new OmniBufException($"omnibuf: editions CLOSED enum {fd.EnumType.FullName} referenced by {fd.FullName} is not supported");
-                }
             }
 
             if (fd.IsMap)
@@ -329,6 +281,15 @@ public static class OmniBufProtobuf
                 if (valFd.FieldType == FieldType.Group && !isEditions)
                 {
                     throw new OmniBufException($"omnibuf: Protobuf group map value on {fd.FullName} is not supported");
+                }
+
+                if (valFd.FieldType == FieldType.Enum && IsEditionsFile(valFd.EnumType.File))
+                {
+                    FileDescriptorProto valEnumFileProto = valFd.EnumType.File.ToProto();
+                    if (!IsSupportedEdition(valEnumFileProto.Edition))
+                    {
+                        throw new OmniBufException($"omnibuf: unsupported protobuf edition {valEnumFileProto.Edition} in {valFd.EnumType.File.Name}");
+                    }
                 }
 
                 if (isEditions)
@@ -347,11 +308,6 @@ public static class OmniBufProtobuf
                         && valFeatures.Utf8Validation != FeatureSet.Types.Utf8Validation.Verify)
                     {
                         throw new OmniBufException($"omnibuf: editions UTF-8 validation NONE on {valFd.FullName} is not supported");
-                    }
-
-                    if (valFd.FieldType == FieldType.Enum && IsClosedEnum(valFd.EnumType))
-                    {
-                        throw new OmniBufException($"omnibuf: editions CLOSED enum {valFd.EnumType.FullName} referenced by {fd.FullName} is not supported");
                     }
                 }
 
@@ -386,26 +342,6 @@ public static class OmniBufProtobuf
             or "google.protobuf.ServiceOptions"
             or "google.protobuf.MethodOptions"
             or "google.protobuf.ExtensionRangeOptions";
-
-    private static bool IsZeroDefaultValue(FieldDescriptor fd)
-    {
-        FieldDescriptorProto proto = fd.ToProto();
-        if (!proto.HasDefaultValue || string.IsNullOrEmpty(proto.DefaultValue))
-        {
-            return true;
-        }
-
-        string dv = proto.DefaultValue;
-        return fd.FieldType switch
-        {
-            FieldType.Bool => dv == "false",
-            FieldType.String or FieldType.Bytes => dv.Length == 0,
-            FieldType.Enum => fd.EnumType.FindValueByName(dv)?.Number == 0,
-            FieldType.Float or FieldType.Double => double.TryParse(dv, NumberStyles.Float, CultureInfo.InvariantCulture, out double d) && d == 0d && !double.IsNegative(d),
-            FieldType.UInt32 or FieldType.UInt64 or FieldType.Fixed32 or FieldType.Fixed64 => ulong.TryParse(dv, NumberStyles.Integer, CultureInfo.InvariantCulture, out ulong u) && u == 0UL,
-            _ => long.TryParse(dv, NumberStyles.Integer, CultureInfo.InvariantCulture, out long l) && l == 0L,
-        };
-    }
 
     internal static bool TryGetWrapperFieldType(MessageDescriptor md, out FieldType innerType)
     {

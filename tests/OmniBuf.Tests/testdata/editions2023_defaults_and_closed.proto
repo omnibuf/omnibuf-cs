@@ -1,0 +1,92 @@
+edition = "2023";
+
+package omnibuf.test.defclosed;
+
+import "editions2023_closed_enum.proto";
+
+option csharp_namespace = "OmniBuf.Tests.DefaultsAndClosed";
+
+enum LocalClosedPriority {
+  option features.enum_type = CLOSED;
+
+  LOCAL_CLOSED_PRIORITY_LOW = 2;
+  LOCAL_CLOSED_PRIORITY_HIGH = 5;
+  LOCAL_CLOSED_PRIORITY_NEG = -7;
+}
+
+message ChildWithDefaults {
+  string label = 1 [default = "child-default"];
+  omnibuf.test.closedenum.ImportedClosedNonZero state = 2;
+  double neg_zero = 3 [default = -0.0];
+  bool flag = 4 [default = true];
+  bytes raw = 5 [default = "\000\377"];
+  int32 retries = 6 [default = 5];
+}
+
+message DefaultsAndClosedRecord {
+  enum NestedClosedMode {
+    option features.enum_type = CLOSED;
+
+    NESTED_CLOSED_MODE_BASE = 10;
+    NESTED_CLOSED_MODE_ALT = 20;
+    NESTED_CLOSED_MODE_NEG = -1;
+  }
+
+  enum NestedClosedMapVal {
+    option features.enum_type = CLOSED;
+
+    NESTED_CLOSED_MAP_VAL_ZERO = 0;
+    NESTED_CLOSED_MAP_VAL_ACTIVE = 3;
+    NESTED_CLOSED_MAP_VAL_NEG = -4;
+  }
+
+  // Closed enum fields (local, nested, imported, repeated, map value)
+  LocalClosedPriority local_default_first = 1;
+  LocalClosedPriority local_explicit = 2 [default = LOCAL_CLOSED_PRIORITY_NEG];
+  NestedClosedMode nested_default_first = 3;
+  NestedClosedMode nested_explicit = 4 [default = NESTED_CLOSED_MODE_ALT];
+  omnibuf.test.closedenum.ImportedClosedNonZero imported_default_first = 5;
+  omnibuf.test.closedenum.ImportedClosedNonZero imported_explicit = 6 [default = IMPORTED_CLOSED_NON_ZERO_NEG];
+  omnibuf.test.closedenum.ImportedClosedZero imported_zero_explicit = 7 [default = IMPORTED_CLOSED_ZERO_ON];
+  repeated LocalClosedPriority rep_local_closed = 8;
+  repeated omnibuf.test.closedenum.ImportedClosedNonZero rep_imported_closed = 9;
+  map<string, omnibuf.test.closedenum.ImportedClosedZero> map_str_closed = 10;
+  map<int32, NestedClosedMapVal> map_i32_nested_closed = 11;
+
+  // Non-zero scalar defaults
+  bool def_bool = 12 [default = true];
+  int32 def_i32 = 13 [default = -42];
+  sint32 def_s32 = 14 [default = -2147483648];
+  sfixed32 def_sf32 = 15 [default = 123456];
+  int64 def_i64 = 16 [default = -9223372036854775808];
+  sint64 def_s64 = 17 [default = -9876543210];
+  sfixed64 def_sf64 = 18 [default = 9223372036854775807];
+  uint32 def_u32 = 19 [default = 4294967295];
+  fixed32 def_f32 = 20 [default = 305419896];
+  uint64 def_u64 = 21 [default = 18446744073709551615];
+  fixed64 def_f64 = 22 [default = 1311768467294899695];
+  float def_flt = 23 [default = 3.25];
+  float def_flt_neg0 = 24 [default = -0.0];
+  float def_flt_inf = 25 [default = inf];
+  float def_flt_ninf = 26 [default = -inf];
+  float def_flt_nan = 27 [default = nan];
+  double def_dbl = 28 [default = -123.456];
+  double def_dbl_neg0 = 29 [default = -0.0];
+  double def_dbl_inf = 30 [default = inf];
+  double def_dbl_ninf = 31 [default = -inf];
+  double def_dbl_nan = 32 [default = nan];
+  string def_str = 33 [default = "hello\nworld\t\"quote\"\\slash\000caf\303\251\u2603"];
+  bytes def_bytes = 34 [default = "\000\001\xfe\xff\n\t\\\"\x27abc"];
+
+  ChildWithDefaults child = 35;
+
+  oneof choice {
+    int32 oneof_i32 = 36 [default = 77];
+    bool oneof_bool = 37 [default = true];
+    double oneof_neg0 = 38 [default = -0.0];
+    string oneof_str = 39 [default = "oneof-def"];
+    bytes oneof_bytes = 40 [default = "\000\377\xab"];
+    omnibuf.test.closedenum.ImportedClosedNonZero oneof_closed_first = 41;
+    LocalClosedPriority oneof_closed_explicit = 42 [default = LOCAL_CLOSED_PRIORITY_HIGH];
+  }
+}

@@ -6,7 +6,7 @@ namespace OmniBuf.Tests;
 public sealed class PluginTests
 {
     [Fact]
-    public void ProtocGenOmniBufCs_RejectsGroupsExtensionsCustomDefaultsAndSupportsProto2ZeroDefaultOptional()
+    public void ProtocGenOmniBufCs_RejectsGroupsExtensionsInvalidDefaultsAndSupportsProto2Defaults()
     {
         // 1. Group field must return a clean generator error
         var groupFile = new FileDescriptorProto
@@ -45,10 +45,10 @@ public sealed class PluginTests
         Assert.NotNull(extErr);
         Assert.Contains("extension", extErr, StringComparison.OrdinalIgnoreCase);
 
-        // 3. Non-zero proto2 default value must return a clean generator error
+        // 3. Non-zero proto2 default value must succeed and emit the declared default
         var customDefFile = new FileDescriptorProto
         {
-            Name = "bad_default.proto",
+            Name = "ok_default.proto",
             Package = "testpkg",
             Syntax = "proto2",
         };
@@ -63,11 +63,38 @@ public sealed class PluginTests
         });
         customDefFile.MessageType.Add(customDefMsg);
 
-        (string? defErr, _) = OmniBuf.ProtocGen.Program.GenerateCode(new[] { "bad_default.proto" }, new[] { customDefFile });
-        Assert.NotNull(defErr);
-        Assert.Contains("default", defErr, StringComparison.OrdinalIgnoreCase);
+        (string? defErr, List<(string Name, string Content)> defFiles) =
+            OmniBuf.ProtocGen.Program.GenerateCode(new[] { "ok_default.proto" }, new[] { customDefFile });
+        Assert.Null(defErr);
+        Assert.Single(defFiles);
+        Assert.Contains("this.HasRetries", defFiles[0].Content, StringComparison.Ordinal);
+        Assert.Contains(": 3", defFiles[0].Content, StringComparison.Ordinal);
 
-        // 4. Valid proto2 message with explicit zero default succeeds
+        // 4. Malformed default value must return a clean generator error
+        var invalidDefFile = new FileDescriptorProto
+        {
+            Name = "invalid_default.proto",
+            Package = "testpkg",
+            Syntax = "proto2",
+        };
+        var invalidDefMsg = new DescriptorProto { Name = "InvalidDefaultMsg" };
+        invalidDefMsg.Field.Add(new FieldDescriptorProto
+        {
+            Name = "retries",
+            Number = 1,
+            Label = FieldDescriptorProto.Types.Label.Optional,
+            Type = FieldDescriptorProto.Types.Type.Int32,
+            DefaultValue = "not_an_int",
+        });
+        invalidDefFile.MessageType.Add(invalidDefMsg);
+
+        (string? invalidDefErr, _) = OmniBuf.ProtocGen.Program.GenerateCode(
+            new[] { "invalid_default.proto" },
+            new[] { invalidDefFile });
+        Assert.NotNull(invalidDefErr);
+        Assert.Contains("default", invalidDefErr, StringComparison.OrdinalIgnoreCase);
+
+        // 5. Valid proto2 message with explicit zero default succeeds
         var validProto2File = new FileDescriptorProto
         {
             Name = "ok_proto2.proto",
