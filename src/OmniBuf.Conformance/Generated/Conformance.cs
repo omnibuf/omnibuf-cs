@@ -80,45 +80,59 @@ namespace Omnibuf.Conformance {
 
   }
   #region Enums
-  /// <summary>
-  /// WireFormat identifies the serialization format of payloads in ConformanceRequest and ConformanceResponse.
-  /// </summary>
+  /**
+   * <summary>
+   *  WireFormat identifies the serialization format of payloads in ConformanceRequest and ConformanceResponse.
+   * </summary>
+   */
   public enum WireFormat {
     [pbr::OriginalName("WIRE_FORMAT_UNSPECIFIED")] Unspecified = 0,
     [pbr::OriginalName("WIRE_FORMAT_OMNIBUF")] Omnibuf = 1,
     [pbr::OriginalName("WIRE_FORMAT_JSON")] Json = 2,
   }
 
-  /// <summary>
-  /// TestTier selects which required implementation tier the adapter binary must exercise.
-  /// </summary>
+  /**
+   * <summary>
+   *  TestTier selects which required implementation tier the adapter binary must exercise.
+   * </summary>
+   */
   public enum TestTier {
     [pbr::OriginalName("TEST_TIER_UNSPECIFIED")] Unspecified = 0,
-    /// <summary>
-    /// Generated code from the language's protoc-gen-omnibuf-* plugin.
-    /// </summary>
+    /**
+     * <summary>
+     *  Generated code from the language's protoc-gen-omnibuf-* plugin.
+     * </summary>
+     */
     [pbr::OriginalName("TEST_TIER_PLUGIN")] Plugin = 1,
-    /// <summary>
-    /// Standard protoc-generated Protobuf types without the OmniBuf plugin.
-    /// </summary>
+    /**
+     * <summary>
+     *  Standard protoc-generated Protobuf types without the OmniBuf plugin.
+     * </summary>
+     */
     [pbr::OriginalName("TEST_TIER_PROTOBUF_TYPES")] ProtobufTypes = 2,
-    /// <summary>
-    /// Plain language structs/classes/objects with field annotations or declarative type mappings.
-    /// </summary>
+    /**
+     * <summary>
+     *  Plain language structs/classes/objects with field annotations or declarative type mappings.
+     * </summary>
+     */
     [pbr::OriginalName("TEST_TIER_ANNOTATED_STRUCT")] AnnotatedStruct = 3,
-    /// <summary>
-    /// Schema-less inspection (DecodeBlind / DecodeBlindJSON).
-    /// </summary>
+    /**
+     * <summary>
+     *  Schema-less inspection (DecodeBlind / DecodeBlindJSON).
+     * </summary>
+     */
     [pbr::OriginalName("TEST_TIER_BLIND")] Blind = 4,
   }
 
   #endregion
 
   #region Messages
-  /// <summary>
-  /// ConformanceRequest is sent from conformance-runner to the testee adapter binary over stdin
-  /// (prefixed by a 4-byte little-endian uint32 byte length).
-  /// </summary>
+  /**
+   * <summary>
+   *  ConformanceRequest is sent from conformance-runner to the testee adapter binary over stdin
+   *  (prefixed by a 4-byte little-endian uint32 byte length).
+   * </summary>
+   */
   [global::System.Diagnostics.DebuggerDisplayAttribute("{ToString(),nq}")]
   public sealed partial class ConformanceRequest : pb::IMessage<ConformanceRequest>
   #if !GOOGLE_PROTOBUF_REFSTRUCT_COMPATIBILITY_MODE
@@ -613,10 +627,12 @@ namespace Omnibuf.Conformance {
 
   }
 
-  /// <summary>
-  /// ConformanceResponse is returned by the testee adapter binary over stdout
-  /// (prefixed by a 4-byte little-endian uint32 byte length).
-  /// </summary>
+  /**
+   * <summary>
+   *  ConformanceResponse is returned by the testee adapter binary over stdout
+   *  (prefixed by a 4-byte little-endian uint32 byte length).
+   * </summary>
+   */
   [global::System.Diagnostics.DebuggerDisplayAttribute("{ToString(),nq}")]
   public sealed partial class ConformanceResponse : pb::IMessage<ConformanceResponse>
   #if !GOOGLE_PROTOBUF_REFSTRUCT_COMPATIBILITY_MODE
@@ -1000,9 +1016,11 @@ namespace Omnibuf.Conformance {
 
   }
 
-  /// <summary>
-  /// AllTypesSubMsg is a child message used by TestAllTypes.
-  /// </summary>
+  /**
+   * <summary>
+   *  AllTypesSubMsg is a child message used by TestAllTypes.
+   * </summary>
+   */
   [global::System.Diagnostics.DebuggerDisplayAttribute("{ToString(),nq}")]
   public sealed partial class AllTypesSubMsg : pb::IMessage<AllTypesSubMsg>
   #if !GOOGLE_PROTOBUF_REFSTRUCT_COMPATIBILITY_MODE
@@ -1312,9 +1330,11 @@ namespace Omnibuf.Conformance {
 
   }
 
-  /// <summary>
-  /// TestAllTypes exercises core OmniBuf wire types across fields 1..20.
-  /// </summary>
+  /**
+   * <summary>
+   *  TestAllTypes exercises core OmniBuf wire types across fields 1..20.
+   * </summary>
+   */
   [global::System.Diagnostics.DebuggerDisplayAttribute("{ToString(),nq}")]
   public sealed partial class TestAllTypes : pb::IMessage<TestAllTypes>
   #if !GOOGLE_PROTOBUF_REFSTRUCT_COMPATIBILITY_MODE

@@ -3673,7 +3673,7 @@ public sealed class OpaqueOuterEnvelope
             if (IsDirty(39u)) return _dirty!.f_CMsg;
             if (!_hasCached_CMsg)
             {
-                _cached_CMsg = OmniBufOpaque.TryReadSubMsgBytes(_raw, 39u, out byte[] sub) ? new global::Omnibuf.Conformance.OuterEnvelope.Types.OpaqueInnerPayload(sub) : null;
+                _cached_CMsg = OmniBufOpaque.TryReadOneofSubMsgBytes(_raw, 39u, s_oneof_Choice_fields, s_oneof_Choice_masks, out byte[] sub) ? new global::Omnibuf.Conformance.OuterEnvelope.Types.OpaqueInnerPayload(sub) : null;
                 _hasCached_CMsg = true;
             }
             return _cached_CMsg;
@@ -3705,12 +3705,12 @@ public sealed class OpaqueOuterEnvelope
         PropagateChildDirty();
         if (GetActiveChoiceField() != 39u) return string.Empty;
         if (IsDirty(39u)) return _dirty!.f_CMsg?.Detail ?? string.Empty;
-        return OmniBufOpaque.TryReadNestedString(_raw, 39u, 2u, out string s) ? s : string.Empty;
+        return OmniBufOpaque.TryReadOneofNestedString(_raw, 39u, 2u, s_oneof_Choice_fields, s_oneof_Choice_masks, out string s) ? s : string.Empty;
     }
 
     public int? CWrap
     {
-        get => GetActiveChoiceField() != 40u ? null : (IsDirty(40u) ? _dirty!.f_CWrap : (OmniBufOpaque.TryReadSubMsgBytes(_raw, 40u, out byte[] sub) ? (int?)OmniBufWrappers.DecodeInt32(sub, 0, 1, OmniBufConstants.MaxNestingDepth) : null));
+        get => GetActiveChoiceField() != 40u ? null : (IsDirty(40u) ? _dirty!.f_CWrap : (OmniBufOpaque.TryReadOneofSubMsgBytes(_raw, 40u, s_oneof_Choice_fields, s_oneof_Choice_masks, out byte[] sub) ? (int?)OmniBufWrappers.DecodeInt32(sub, 0, 1, OmniBufConstants.MaxNestingDepth) : null));
         set
         {
             DirtyState d = EnsureDirty();
@@ -5096,7 +5096,7 @@ public readonly ref struct OuterEnvelopeSpanView
     public bool TryGetCMsg(out global::Omnibuf.Conformance.OuterEnvelope.Types.InnerPayloadSpanView view)
     {
         if (OmniBufOpaque.LocateActiveOneof(_raw, s_oneof_Choice_fields, s_oneof_Choice_masks) != 39u) { view = default; return false; }
-        if (OmniBufOpaque.TryReadSubMsgSpan(_raw, 39u, out ReadOnlySpan<byte> sub))
+        if (OmniBufOpaque.TryReadOneofSubMsgSpan(_raw, 39u, s_oneof_Choice_fields, s_oneof_Choice_masks, out ReadOnlySpan<byte> sub))
         {
             view = new global::Omnibuf.Conformance.OuterEnvelope.Types.InnerPayloadSpanView(sub);
             return true;

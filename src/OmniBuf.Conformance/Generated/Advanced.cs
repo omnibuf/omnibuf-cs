@@ -171,9 +171,11 @@ namespace Omnibuf.Conformance {
 
   }
   #region Enums
-  /// <summary>
-  /// AdvancedStatus tests top-level enum encoding across singular, optional, repeated, oneof, and map fields.
-  /// </summary>
+  /**
+   * <summary>
+   *  AdvancedStatus tests top-level enum encoding across singular, optional, repeated, oneof, and map fields.
+   * </summary>
+   */
   public enum AdvancedStatus {
     [pbr::OriginalName("ADVANCED_STATUS_UNSPECIFIED")] Unspecified = 0,
     [pbr::OriginalName("ADVANCED_STATUS_ACTIVE")] Active = 1,
@@ -183,9 +185,11 @@ namespace Omnibuf.Conformance {
   #endregion
 
   #region Messages
-  /// <summary>
-  /// OuterEnvelope exercises maps, wrappers, optional scalars, oneofs, nested types, C# collisions, and >64 field tags.
-  /// </summary>
+  /**
+   * <summary>
+   *  OuterEnvelope exercises maps, wrappers, optional scalars, oneofs, nested types, C# collisions, and >64 field tags.
+   * </summary>
+   */
   [global::System.Diagnostics.DebuggerDisplayAttribute("{ToString(),nq}")]
   public sealed partial class OuterEnvelope : pb::IMessage<OuterEnvelope>
   #if !GOOGLE_PROTOBUF_REFSTRUCT_COMPATIBILITY_MODE
@@ -2822,9 +2826,11 @@ namespace Omnibuf.Conformance {
 
   }
 
-  /// <summary>
-  /// ProtoTreeNode tests recursive SelfDescribing Field #0 emission and cycle detection.
-  /// </summary>
+  /**
+   * <summary>
+   *  ProtoTreeNode tests recursive SelfDescribing Field #0 emission and cycle detection.
+   * </summary>
+   */
   [global::System.Diagnostics.DebuggerDisplayAttribute("{ToString(),nq}")]
   public sealed partial class ProtoTreeNode : pb::IMessage<ProtoTreeNode>
   #if !GOOGLE_PROTOBUF_REFSTRUCT_COMPATIBILITY_MODE
@@ -3158,9 +3164,11 @@ namespace Omnibuf.Conformance {
 
   }
 
-  /// <summary>
-  /// WideMessage exercises >64 distinct fields in a single message (multi-word tracking).
-  /// </summary>
+  /**
+   * <summary>
+   *  WideMessage exercises >64 distinct fields in a single message (multi-word tracking).
+   * </summary>
+   */
   [global::System.Diagnostics.DebuggerDisplayAttribute("{ToString(),nq}")]
   public sealed partial class WideMessage : pb::IMessage<WideMessage>
   #if !GOOGLE_PROTOBUF_REFSTRUCT_COMPATIBILITY_MODE

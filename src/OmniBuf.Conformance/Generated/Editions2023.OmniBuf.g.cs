@@ -1586,7 +1586,7 @@ public sealed class OpaqueTestEditions2023
             if (IsDirty(17u)) return _dirty!.f_ChoiceChild;
             if (!_hasCached_ChoiceChild)
             {
-                _cached_ChoiceChild = OmniBufOpaque.TryReadSubMsgBytes(_raw, 17u, out byte[] sub) ? new global::Omnibuf.Conformance.OpaqueEditions2023Child(sub) : null;
+                _cached_ChoiceChild = OmniBufOpaque.TryReadOneofSubMsgBytes(_raw, 17u, s_oneof_Choice_fields, s_oneof_Choice_masks, out byte[] sub) ? new global::Omnibuf.Conformance.OpaqueEditions2023Child(sub) : null;
                 _hasCached_ChoiceChild = true;
             }
             return _cached_ChoiceChild;
@@ -1614,7 +1614,7 @@ public sealed class OpaqueTestEditions2023
         PropagateChildDirty();
         if (GetActiveChoiceField() != 17u) return string.Empty;
         if (IsDirty(17u)) return _dirty!.f_ChoiceChild?.Note ?? string.Empty;
-        return OmniBufOpaque.TryReadNestedString(_raw, 17u, 2u, out string s) ? s : string.Empty;
+        return OmniBufOpaque.TryReadOneofNestedString(_raw, 17u, 2u, s_oneof_Choice_fields, s_oneof_Choice_masks, out string s) ? s : string.Empty;
     }
 
     public void ResetDirty()
@@ -2021,7 +2021,7 @@ public readonly ref struct TestEditions2023SpanView
     public bool TryGetChoiceChild(out global::Omnibuf.Conformance.Editions2023ChildSpanView view)
     {
         if (OmniBufOpaque.LocateActiveOneof(_raw, s_oneof_Choice_fields, s_oneof_Choice_masks) != 17u) { view = default; return false; }
-        if (OmniBufOpaque.TryReadSubMsgSpan(_raw, 17u, out ReadOnlySpan<byte> sub))
+        if (OmniBufOpaque.TryReadOneofSubMsgSpan(_raw, 17u, s_oneof_Choice_fields, s_oneof_Choice_masks, out ReadOnlySpan<byte> sub))
         {
             view = new global::Omnibuf.Conformance.Editions2023ChildSpanView(sub);
             return true;

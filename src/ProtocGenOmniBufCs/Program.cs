@@ -2955,7 +2955,9 @@ public static class Program
             if (WrapperTypes.TryGetValue(f.TypeName, out WrapperInfo? wrap))
             {
                 string propType = wrap.IsValueType ? wrap.ElemCsType : (wrap.ElemCsType + "?");
-                string readWrap = $"OmniBufOpaque.TryReadSubMsgBytes(_raw, {fnum}u, out byte[] sub) ? ({propType})OmniBufWrappers.Decode{wrap.MethodSuffix}(sub, {wrap.DefaultExpr}, 1, OmniBufConstants.MaxNestingDepth) : null";
+                string readWrap = oneofPascal is not null
+                    ? $"OmniBufOpaque.TryReadOneofSubMsgBytes(_raw, {fnum}u, s_oneof_{oneofPascal}_fields, s_oneof_{oneofPascal}_masks, out byte[] sub) ? ({propType})OmniBufWrappers.Decode{wrap.MethodSuffix}(sub, {wrap.DefaultExpr}, 1, OmniBufConstants.MaxNestingDepth) : null"
+                    : $"OmniBufOpaque.TryReadSubMsgBytes(_raw, {fnum}u, out byte[] sub) ? ({propType})OmniBufWrappers.Decode{wrap.MethodSuffix}(sub, {wrap.DefaultExpr}, 1, OmniBufConstants.MaxNestingDepth) : null";
                 sb.AppendLine(CultureInfo.InvariantCulture, $"{indent}public {propType} {prop}");
                 sb.AppendLine(CultureInfo.InvariantCulture, $"{indent}{{");
                 if (oneofPascal is not null)
@@ -3002,7 +3004,10 @@ public static class Program
 
             sb.AppendLine(CultureInfo.InvariantCulture, $"{indent}        if (!_hasCached_{prop})");
             sb.AppendLine(CultureInfo.InvariantCulture, $"{indent}        {{");
-            sb.AppendLine(CultureInfo.InvariantCulture, $"{indent}            _cached_{prop} = OmniBufOpaque.TryReadSubMsgBytes(_raw, {fnum}u, out byte[] sub) ? new {sym.CSharpOpaqueFullName}(sub) : null;");
+            string subReadCall = oneofPascal is not null
+                ? $"OmniBufOpaque.TryReadOneofSubMsgBytes(_raw, {fnum}u, s_oneof_{oneofPascal}_fields, s_oneof_{oneofPascal}_masks, out byte[] sub)"
+                : $"OmniBufOpaque.TryReadSubMsgBytes(_raw, {fnum}u, out byte[] sub)";
+            sb.AppendLine(CultureInfo.InvariantCulture, $"{indent}            _cached_{prop} = {subReadCall} ? new {sym.CSharpOpaqueFullName}(sub) : null;");
             sb.AppendLine(CultureInfo.InvariantCulture, $"{indent}            _hasCached_{prop} = true;");
             sb.AppendLine(CultureInfo.InvariantCulture, $"{indent}        }}");
             sb.AppendLine(CultureInfo.InvariantCulture, $"{indent}        return _cached_{prop};");
@@ -3046,7 +3051,10 @@ public static class Program
                             sb.AppendLine(CultureInfo.InvariantCulture, $"{indent}    if (IsDirty({fnum}u)) return _dirty!.f_{prop}?.{childProp} ?? {childDefault};");
                         }
 
-                        sb.AppendLine(CultureInfo.InvariantCulture, $"{indent}    return OmniBufOpaque.TryReadNestedString(_raw, {fnum}u, {(uint)cf.Number}u, out string s) ? s : {childDefault};");
+                        string nestedReadCall = oneofPascal is not null
+                            ? $"OmniBufOpaque.TryReadOneofNestedString(_raw, {fnum}u, {(uint)cf.Number}u, s_oneof_{oneofPascal}_fields, s_oneof_{oneofPascal}_masks, out string s)"
+                            : $"OmniBufOpaque.TryReadNestedString(_raw, {fnum}u, {(uint)cf.Number}u, out string s)";
+                        sb.AppendLine(CultureInfo.InvariantCulture, $"{indent}    return {nestedReadCall} ? s : {childDefault};");
                         sb.AppendLine(CultureInfo.InvariantCulture, $"{indent}}}");
                     }
                 }
@@ -3302,7 +3310,10 @@ public static class Program
                     sb.AppendLine(CultureInfo.InvariantCulture, $"{indent}        if ({oneofGuard}) {{ view = default; return false; }}");
                 }
 
-                sb.AppendLine(CultureInfo.InvariantCulture, $"{indent}        if (OmniBufOpaque.TryReadSubMsgSpan(_raw, {fnum}u, out ReadOnlySpan<byte> sub))");
+                string spanSubRead = oneofPascal is not null
+                    ? $"OmniBufOpaque.TryReadOneofSubMsgSpan(_raw, {fnum}u, s_oneof_{oneofPascal}_fields, s_oneof_{oneofPascal}_masks, out ReadOnlySpan<byte> sub)"
+                    : $"OmniBufOpaque.TryReadSubMsgSpan(_raw, {fnum}u, out ReadOnlySpan<byte> sub)";
+                sb.AppendLine(CultureInfo.InvariantCulture, $"{indent}        if ({spanSubRead})");
                 sb.AppendLine(CultureInfo.InvariantCulture, $"{indent}        {{");
                 sb.AppendLine(CultureInfo.InvariantCulture, $"{indent}            view = new {subSym.CSharpSpanViewFullName}(sub);");
                 sb.AppendLine(CultureInfo.InvariantCulture, $"{indent}            return true;");

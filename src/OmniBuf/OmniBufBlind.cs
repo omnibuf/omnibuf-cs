@@ -649,27 +649,11 @@ public static class OmniBufBlind
                 break;
 
             case float f:
-                if (f == 0f && float.IsNegative(f))
-                {
-                    writer.WriteRawValue("-0"u8);
-                }
-                else
-                {
-                    writer.WriteNumberValue(f);
-                }
-
+                WriteCanonicalFloatJson(writer, f == 0f, float.IsNegative(f), f, f.ToString("G", CultureInfo.InvariantCulture), isFloat32: true);
                 break;
 
             case double d:
-                if (d == 0d && double.IsNegative(d))
-                {
-                    writer.WriteRawValue("-0"u8);
-                }
-                else
-                {
-                    writer.WriteNumberValue(d);
-                }
-
+                WriteCanonicalFloatJson(writer, d == 0d, double.IsNegative(d), d, d.ToString("G", CultureInfo.InvariantCulture), isFloat32: false);
                 break;
 
             case string s:
@@ -705,6 +689,79 @@ public static class OmniBufBlind
 
             default:
                 throw new OmniBufException($"omnibuf: unsupported blind JSON value type {value.GetType()}");
+        }
+    }
+
+    private static void WriteCanonicalFloatJson(
+        Utf8JsonWriter writer,
+        bool isZero,
+        bool isNeg,
+        double value,
+        string shortest,
+        bool isFloat32)
+    {
+        if (isZero)
+        {
+            writer.WriteRawValue(isNeg ? "-0"u8 : "0"u8);
+            return;
+        }
+
+        double abs = Math.Abs(value);
+        if (abs >= 1e-6d && abs < 1e21d)
+        {
+            // Expand shortest scientific representation to decimal fixed-point without losing precision.
+            int eIdx = shortest.IndexOf('e');
+            if (eIdx < 0)
+            {
+                eIdx = shortest.IndexOf('E');
+            }
+            if (eIdx < 0)
+            {
+                writer.WriteRawValue(shortest);
+                return;
+            }
+
+            ReadOnlySpan<char> span = shortest.AsSpan();
+            ReadOnlySpan<char> mant = span.Slice(isNeg ? 1 : 0, eIdx - (isNeg ? 1 : 0));
+            int exp = int.Parse(span.Slice(eIdx + 1), CultureInfo.InvariantCulture);
+            int dotIdx = mant.IndexOf('.');
+            string digits = dotIdx >= 0 ? string.Concat(mant.Slice(0, dotIdx), mant.Slice(dotIdx + 1)) : mant.ToString();
+            int intDigits = (dotIdx >= 0 ? dotIdx : mant.Length) + exp;
+            var sb = new StringBuilder(32);
+            if (isNeg)
+            {
+                sb.Append('-');
+            }
+
+            if (intDigits <= 0)
+            {
+                sb.Append("0.");
+                sb.Append('0', -intDigits);
+                sb.Append(digits);
+            }
+            else if (intDigits >= digits.Length)
+            {
+                sb.Append(digits);
+                sb.Append('0', intDigits - digits.Length);
+            }
+            else
+            {
+                sb.Append(digits, 0, intDigits);
+                sb.Append('.');
+                sb.Append(digits, intDigits, digits.Length - intDigits);
+            }
+
+            writer.WriteRawValue(sb.ToString());
+            return;
+        }
+
+        if (isFloat32)
+        {
+            writer.WriteNumberValue((float)value);
+        }
+        else
+        {
+            writer.WriteNumberValue(value);
         }
     }
 }

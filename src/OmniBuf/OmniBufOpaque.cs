@@ -538,6 +538,158 @@ public static class OmniBufOpaque
         return true;
     }
 
+    private static bool IsOtherOneofMember(
+        uint fnum,
+        OmniBufWireType wt,
+        uint targetField,
+        ReadOnlySpan<uint> memberFields,
+        ReadOnlySpan<ushort> memberWireMasks)
+    {
+        if (fnum == targetField)
+        {
+            return false;
+        }
+
+        ushort bit = (ushort)(1u << (byte)wt);
+        for (int i = 0; i < memberFields.Length; i++)
+        {
+            if (memberFields[i] == fnum && (memberWireMasks[i] & bit) != 0)
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    public static bool TryReadOneofSubMsgSpan(
+        ReadOnlySpan<byte> packet,
+        uint fieldNum,
+        ReadOnlySpan<uint> memberFields,
+        ReadOnlySpan<ushort> memberWireMasks,
+        out ReadOnlySpan<byte> subMsgSpan)
+    {
+        ReadOnlySpan<byte> singleSlice = default;
+        List<byte>? merged = null;
+        int matchCount = 0;
+        int pos = 0;
+
+        while (pos < packet.Length)
+        {
+            if (!OmniBufDecoder.TryDecodeVarint(packet.Slice(pos), out ulong tag, out int tn)
+                || (tag >> 4) > OmniBufConstants.MaxFieldNumber)
+            {
+                ThrowCorruptPacket("invalid tag in TryReadOneofSubMsgSpan", pos);
+            }
+
+            pos += tn;
+            uint fnum = (uint)(tag >> 4);
+            var wt = (OmniBufWireType)(tag & 0x0Fu);
+            if (fnum == 0)
+            {
+                SchemaMeta.ValidateField0(packet, ref pos, wt, 0, OmniBufConstants.MaxNestingDepth);
+                continue;
+            }
+
+            if (fnum == fieldNum && wt == OmniBufWireType.SubMsg)
+            {
+                ReadOnlySpan<byte> body = OmniBufDecoder.ReadLenSlice(packet, ref pos, 0);
+                matchCount++;
+                if (matchCount == 1)
+                {
+                    singleSlice = body;
+                }
+                else
+                {
+                    if (merged is null)
+                    {
+                        OmniBufDecoder.ValidateMessage(singleSlice, 1, OmniBufConstants.MaxNestingDepth);
+                        OmniBufDecoder.ValidateMessage(body, 1, OmniBufConstants.MaxNestingDepth);
+                        merged = new List<byte>(singleSlice.Length + body.Length);
+                        AppendSpanToList(merged, singleSlice);
+                    }
+                    else
+                    {
+                        OmniBufDecoder.ValidateMessage(body, 1, OmniBufConstants.MaxNestingDepth);
+                    }
+
+                    AppendSpanToList(merged, body);
+                }
+
+                continue;
+            }
+
+            if (IsOtherOneofMember(fnum, wt, fieldNum, memberFields, memberWireMasks))
+            {
+                matchCount = 0;
+                singleSlice = default;
+                merged = null;
+            }
+
+            if (!OmniBufDecoder.TryFastSkipValue(packet, ref pos, wt))
+            {
+                ThrowCorruptPacket("truncated field payload in TryReadOneofSubMsgSpan", pos);
+            }
+        }
+
+        if (matchCount == 0)
+        {
+            subMsgSpan = ReadOnlySpan<byte>.Empty;
+            return false;
+        }
+
+        subMsgSpan = matchCount == 1 ? singleSlice : CollectionsMarshal.AsSpan(merged!);
+        return true;
+    }
+
+    public static bool TryReadOneofSubMsgBytes(
+        ReadOnlySpan<byte> packet,
+        uint fieldNum,
+        ReadOnlySpan<uint> memberFields,
+        ReadOnlySpan<ushort> memberWireMasks,
+        out byte[] subMsgBytes)
+    {
+        if (!TryReadOneofSubMsgSpan(packet, fieldNum, memberFields, memberWireMasks, out ReadOnlySpan<byte> span))
+        {
+            subMsgBytes = Array.Empty<byte>();
+            return false;
+        }
+
+        subMsgBytes = span.ToArray();
+        return true;
+    }
+
+    public static bool TryReadOneofNestedString(
+        ReadOnlySpan<byte> packet,
+        uint subMsgField,
+        uint targetField,
+        ReadOnlySpan<uint> memberFields,
+        ReadOnlySpan<ushort> memberWireMasks,
+        out string value)
+    {
+        if (!TryReadOneofSubMsgSpan(packet, subMsgField, memberFields, memberWireMasks, out ReadOnlySpan<byte> sub))
+        {
+            value = string.Empty;
+            return false;
+        }
+
+        if (LocateFieldMask(sub, targetField, 1 << (byte)OmniBufWireType.String, out ReadOnlySpan<byte> strField, out _, depth: 1, maxDepth: OmniBufConstants.MaxNestingDepth))
+        {
+            int sp = 0;
+            ReadOnlySpan<byte> strBytes = OmniBufDecoder.ReadLenSlice(strField, ref sp, 0);
+            if (sp != strField.Length)
+            {
+                ThrowCorruptPacket("trailing bytes in nested String field", sp);
+            }
+
+            value = OmniBufConstants.DecodeUtf8Strict(strBytes);
+            return true;
+        }
+
+        value = string.Empty;
+        return false;
+    }
+
     private static void AppendSpanToList(List<byte> dst, ReadOnlySpan<byte> src)
     {
         if (src.IsEmpty)
