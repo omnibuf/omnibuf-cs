@@ -413,4 +413,70 @@ public sealed class OpaqueTests
 
         return node;
     }
+
+    [Fact]
+    public void OpaqueReadArrayAndReadMap_EnforceMaxCollectionElements()
+    {
+        var arrEnc = new OmniBufEncoder(128);
+        arrEnc.BeginArrayField(1u, OmniBufWireType.Uint, 2);
+        arrEnc.WriteUintValue(1UL);
+        arrEnc.WriteUintValue(2UL);
+        arrEnc.EndArray();
+        arrEnc.BeginArrayField(1u, OmniBufWireType.Uint, 2);
+        arrEnc.WriteUintValue(3UL);
+        arrEnc.WriteUintValue(4UL);
+        arrEnc.EndArray();
+        byte[] arrPkt = arrEnc.ToArray();
+
+        Assert.Throws<OmniBufException>(() => OmniBufOpaque.ReadArray(
+            arrPkt,
+            1u,
+            OmniBufWireType.Uint,
+            OmniBufOpaque.ReadElemUint32,
+            new UnmarshalOptions(MaxCollectionElements: 3)));
+
+        List<uint> arrOk = OmniBufOpaque.ReadArray(
+            arrPkt,
+            1u,
+            OmniBufWireType.Uint,
+            OmniBufOpaque.ReadElemUint32,
+            new UnmarshalOptions(MaxCollectionElements: 4));
+        Assert.Equal([1u, 2u, 3u, 4u], arrOk);
+
+        var mapEnc = new OmniBufEncoder(128);
+        mapEnc.BeginMapField(2u, OmniBufWireType.String, OmniBufWireType.Uint, 2);
+        mapEnc.WriteStringValue("a");
+        mapEnc.WriteUintValue(1UL);
+        mapEnc.WriteStringValue("b");
+        mapEnc.WriteUintValue(2UL);
+        mapEnc.EndMap();
+        mapEnc.BeginMapField(2u, OmniBufWireType.String, OmniBufWireType.Uint, 2);
+        mapEnc.WriteStringValue("c");
+        mapEnc.WriteUintValue(3UL);
+        mapEnc.WriteStringValue("d");
+        mapEnc.WriteUintValue(4UL);
+        mapEnc.EndMap();
+        byte[] mapPkt = mapEnc.ToArray();
+
+        Assert.Throws<OmniBufException>(() => OmniBufOpaque.ReadMap(
+            mapPkt,
+            2u,
+            OmniBufWireType.String,
+            OmniBufWireType.Uint,
+            OmniBufOpaque.ReadElemString,
+            OmniBufOpaque.ReadElemUint64,
+            new UnmarshalOptions(MaxCollectionElements: 3)));
+
+        Dictionary<string, ulong> mapOk = OmniBufOpaque.ReadMap(
+            mapPkt,
+            2u,
+            OmniBufWireType.String,
+            OmniBufWireType.Uint,
+            OmniBufOpaque.ReadElemString,
+            OmniBufOpaque.ReadElemUint64,
+            StringComparer.Ordinal,
+            new UnmarshalOptions(MaxCollectionElements: 4));
+        Assert.Equal(4, mapOk.Count);
+        Assert.Equal(4UL, mapOk["d"]);
+    }
 }

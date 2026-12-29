@@ -342,23 +342,52 @@ public sealed class OmniBufEncoder
         if (BitConverter.IsLittleEndian && charLen >= 4)
         {
             ref byte sb = ref Unsafe.As<char, byte>(ref src);
-            ulong u0 = Unsafe.ReadUnaligned<ulong>(ref sb);
-            int tail = charLen - 4;
-            ulong u1 = Unsafe.ReadUnaligned<ulong>(ref Unsafe.Add(ref sb, tail * 2));
-            if (((u0 | u1) & 0xFF80FF80FF80FF80UL) != 0)
+            if (charLen <= 8)
             {
-                return false;
+                ulong u0 = Unsafe.ReadUnaligned<ulong>(ref sb);
+                int tail = charLen - 4;
+                ulong u1 = Unsafe.ReadUnaligned<ulong>(ref Unsafe.Add(ref sb, (nuint)tail * 2));
+                if (((u0 | u1) & 0xFF80FF80FF80FF80UL) != 0)
+                {
+                    return false;
+                }
+
+                dst = (byte)u0;
+                Unsafe.Add(ref dst, 1) = (byte)(u0 >> 16);
+                Unsafe.Add(ref dst, 2) = (byte)(u0 >> 32);
+                Unsafe.Add(ref dst, 3) = (byte)(u0 >> 48);
+                Unsafe.Add(ref dst, tail) = (byte)u1;
+                Unsafe.Add(ref dst, tail + 1) = (byte)(u1 >> 16);
+                Unsafe.Add(ref dst, tail + 2) = (byte)(u1 >> 32);
+                Unsafe.Add(ref dst, tail + 3) = (byte)(u1 >> 48);
+                return true;
             }
 
-            dst = (byte)u0;
-            Unsafe.Add(ref dst, 1) = (byte)(u0 >> 16);
-            Unsafe.Add(ref dst, 2) = (byte)(u0 >> 32);
-            Unsafe.Add(ref dst, 3) = (byte)(u0 >> 48);
-            Unsafe.Add(ref dst, tail) = (byte)u1;
-            Unsafe.Add(ref dst, tail + 1) = (byte)(u1 >> 16);
-            Unsafe.Add(ref dst, tail + 2) = (byte)(u1 >> 32);
-            Unsafe.Add(ref dst, tail + 3) = (byte)(u1 >> 48);
-            return true;
+            int i = 0;
+            int end4 = charLen - 4;
+            while (true)
+            {
+                ulong u = Unsafe.ReadUnaligned<ulong>(ref Unsafe.Add(ref sb, (nuint)i * 2));
+                if ((u & 0xFF80FF80FF80FF80UL) != 0)
+                {
+                    return false;
+                }
+
+                Unsafe.Add(ref dst, i) = (byte)u;
+                Unsafe.Add(ref dst, i + 1) = (byte)(u >> 16);
+                Unsafe.Add(ref dst, i + 2) = (byte)(u >> 32);
+                Unsafe.Add(ref dst, i + 3) = (byte)(u >> 48);
+                if (i == end4)
+                {
+                    return true;
+                }
+
+                i += 4;
+                if (i > end4)
+                {
+                    i = end4;
+                }
+            }
         }
 
         uint orAll = 0;

@@ -598,4 +598,130 @@ public sealed class WirePrimitivesTests
             Assert.Equal(int.MinValue, minPos);
         }
     }
+
+    [Theory]
+    [InlineData(1)]
+    [InlineData(4)]
+    [InlineData(7)]
+    [InlineData(8)]
+    [InlineData(9)]
+    [InlineData(15)]
+    [InlineData(16)]
+    [InlineData(17)]
+    [InlineData(32)]
+    [InlineData(100)]
+    [InlineData(127)]
+    public void Encoder_WriteString_DoesNotCorruptMiddleCharsOrBypassSurrogates(int len)
+    {
+        // Dirty an encoder buffer first to surface any stale-buffer disclosure if middle bytes are skipped.
+        var enc = new OmniBufEncoder(256);
+        enc.WriteStringField(1u, new string('Z', 120));
+        enc.Reset();
+
+        // 1. Pure ASCII round-trip with distinct middle characters.
+        char[] asciiChars = new char[len];
+        for (int i = 0; i < len; i++)
+        {
+            asciiChars[i] = (char)('a' + (i % 26));
+        }
+
+        string ascii = new(asciiChars);
+        enc.WriteStringField(1u, ascii);
+        byte[] asciiWire = enc.ToArray();
+        Assert.True(OmniBufOpaque.TryReadString(asciiWire, 1u, out string decodedAscii));
+        Assert.Equal(ascii, decodedAscii);
+
+        if (len >= 9)
+        {
+            int[] probeIndices = [4, len / 2, len - 5];
+            foreach (int idx in probeIndices)
+            {
+                // 2. Non-ASCII char in middle [4..len-5] must encode as valid UTF-8.
+                char[] nonAsciiChars = (char[])asciiChars.Clone();
+                nonAsciiChars[idx] = '\u00E9';
+                string nonAscii = new(nonAsciiChars);
+
+                enc.Reset();
+                enc.WriteStringField(1u, new string('X', 120));
+                enc.Reset();
+                enc.WriteStringField(1u, nonAscii);
+                byte[] nonAsciiWire = enc.ToArray();
+                Assert.True(OmniBufOpaque.TryReadString(nonAsciiWire, 1u, out string decodedNonAscii));
+                Assert.Equal(nonAscii, decodedNonAscii);
+
+                // 3. Lone UTF-16 surrogate in middle [4..len-5] must be rejected, never silently narrowed.
+                char[] surrogateChars = (char[])asciiChars.Clone();
+                surrogateChars[idx] = '\uD800';
+                string badSurrogate = new(surrogateChars);
+
+                enc.Reset();
+                Assert.Throws<OmniBufException>(() => enc.WriteStringField(1u, badSurrogate));
+            }
+        }
+    }
+
+    [Fact]
+    public void GeneratedCodecs_EnforceUnmarshalOptionsMessageBytesCollectionElementsAndDepth()
+    {
+        var peer = new PeerUpdate
+        {
+            Asn = 65001,
+            RouterId = "rtr-limit-test",
+            Sequence = 42UL,
+        };
+        peer.Prefixes.Add([10u, 20u, 30u, 40u]);
+        byte[] wire = peer.MarshalOmniBuf();
+
+        // MaxMessageBytes enforced on both ParseOmniBuf and UnmarshalOmniBuf.
+        var tinyBytes = new UnmarshalOptions(MaxMessageBytes: wire.Length - 1);
+        Assert.Throws<OmniBufException>(() => PeerUpdate.ParseOmniBuf(wire, tinyBytes));
+        Assert.Throws<OmniBufException>(() => new PeerUpdate().UnmarshalOmniBuf(wire, tinyBytes));
+
+        PeerUpdate exactBytes = PeerUpdate.ParseOmniBuf(wire, new UnmarshalOptions(MaxMessageBytes: wire.Length));
+        Assert.Equal(4, exactBytes.Prefixes.Count);
+
+        // MaxCollectionElements enforced on fast sequential ParseOmniBuf and slow UnmarshalOmniBuf.
+        var max3 = new UnmarshalOptions(MaxCollectionElements: 3);
+        Assert.Throws<OmniBufException>(() => PeerUpdate.ParseOmniBuf(wire, max3));
+        Assert.Throws<OmniBufException>(() => new PeerUpdate().UnmarshalOmniBuf(wire, max3));
+
+        // Concatenated WireArray segments across two occurrences must enforce accumulated count.
+        var part1 = new PeerUpdate();
+        part1.Prefixes.Add([1u, 2u]);
+        var part2 = new PeerUpdate();
+        part2.Prefixes.Add([3u, 4u]);
+        byte[] w1 = part1.MarshalOmniBuf();
+        byte[] w2 = part2.MarshalOmniBuf();
+        byte[] concat = new byte[w1.Length + w2.Length];
+        w1.CopyTo(concat, 0);
+        w2.CopyTo(concat, w1.Length);
+
+        Assert.Throws<OmniBufException>(() => PeerUpdate.ParseOmniBuf(concat, max3));
+        Assert.Throws<OmniBufException>(() => new PeerUpdate().UnmarshalOmniBuf(concat, max3));
+        PeerUpdate concatOk = PeerUpdate.ParseOmniBuf(concat, new UnmarshalOptions(MaxCollectionElements: 4));
+        Assert.Equal([1u, 2u, 3u, 4u], concatOk.Prefixes);
+
+        // MaxNestingDepth enforced on generated ParseOmniBuf.
+        Assert.Throws<OmniBufException>(() => PeerUpdate.ParseOmniBuf(wire, new UnmarshalOptions(MaxNestingDepth: 0)));
+
+        // Map fields on generated codecs enforce MaxCollectionElements across merged segments.
+        var mapMsg1 = new OmniBuf.Tests.Editions2023.Ed2023Record();
+        mapMsg1.MapStrI32["a"] = 1;
+        mapMsg1.MapStrI32["b"] = 2;
+        var mapMsg2 = new OmniBuf.Tests.Editions2023.Ed2023Record();
+        mapMsg2.MapStrI32["c"] = 3;
+        mapMsg2.MapStrI32["d"] = 4;
+        byte[] mw1 = mapMsg1.MarshalOmniBuf();
+        byte[] mw2 = mapMsg2.MarshalOmniBuf();
+        byte[] mapConcat = new byte[mw1.Length + mw2.Length];
+        mw1.CopyTo(mapConcat, 0);
+        mw2.CopyTo(mapConcat, mw1.Length);
+
+        Assert.Throws<OmniBufException>(() =>
+            OmniBuf.Tests.Editions2023.Ed2023Record.ParseOmniBuf(mapConcat, max3));
+        var mapOk = OmniBuf.Tests.Editions2023.Ed2023Record.ParseOmniBuf(
+            mapConcat,
+            new UnmarshalOptions(MaxCollectionElements: 4));
+        Assert.Equal(4, mapOk.MapStrI32.Count);
+    }
 }

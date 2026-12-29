@@ -837,10 +837,19 @@ public static class OmniBufOpaque
         ReadOnlySpan<byte> packet,
         uint fieldNum,
         OmniBufWireType expectedElemWt,
-        ElemReader<T> reader)
+        ElemReader<T> reader) =>
+        ReadArray(packet, fieldNum, expectedElemWt, reader, UnmarshalOptions.Default);
+
+    public static List<T> ReadArray<T>(
+        ReadOnlySpan<byte> packet,
+        uint fieldNum,
+        OmniBufWireType expectedElemWt,
+        ElemReader<T> reader,
+        UnmarshalOptions options)
     {
         ArgumentNullException.ThrowIfNull(reader);
 
+        int maxDepth = options.MaxNestingDepth;
         var result = new List<T>();
         int pos = 0;
         while (pos < packet.Length)
@@ -856,7 +865,7 @@ public static class OmniBufOpaque
             var wt = (OmniBufWireType)(tag & 0x0Fu);
             if (fnum == 0)
             {
-                SchemaMeta.ValidateField0(packet, ref pos, wt, 0, OmniBufConstants.MaxNestingDepth);
+                SchemaMeta.ValidateField0(packet, ref pos, wt, 0, maxDepth);
                 continue;
             }
 
@@ -869,6 +878,7 @@ public static class OmniBufOpaque
                     ThrowCorruptPacket($"invalid WireArray header on field #{fieldNum}", pos);
                 }
 
+                options.ValidateCollectionCount((long)result.Count + count);
                 result.EnsureCapacity(result.Count + Math.Min(count, 4096));
                 for (int i = 0; i < count; i++)
                 {
@@ -900,11 +910,35 @@ public static class OmniBufOpaque
         ElemReader<TKey> keyReader,
         ElemReader<TVal> valReader,
         IEqualityComparer<TKey>? comparer = null)
+        where TKey : notnull =>
+        ReadMap(packet, fieldNum, expectedKeyWt, expectedValWt, keyReader, valReader, comparer, UnmarshalOptions.Default);
+
+    public static Dictionary<TKey, TVal> ReadMap<TKey, TVal>(
+        ReadOnlySpan<byte> packet,
+        uint fieldNum,
+        OmniBufWireType expectedKeyWt,
+        OmniBufWireType expectedValWt,
+        ElemReader<TKey> keyReader,
+        ElemReader<TVal> valReader,
+        UnmarshalOptions options)
+        where TKey : notnull =>
+        ReadMap(packet, fieldNum, expectedKeyWt, expectedValWt, keyReader, valReader, null, options);
+
+    public static Dictionary<TKey, TVal> ReadMap<TKey, TVal>(
+        ReadOnlySpan<byte> packet,
+        uint fieldNum,
+        OmniBufWireType expectedKeyWt,
+        OmniBufWireType expectedValWt,
+        ElemReader<TKey> keyReader,
+        ElemReader<TVal> valReader,
+        IEqualityComparer<TKey>? comparer,
+        UnmarshalOptions options)
         where TKey : notnull
     {
         ArgumentNullException.ThrowIfNull(keyReader);
         ArgumentNullException.ThrowIfNull(valReader);
 
+        int maxDepth = options.MaxNestingDepth;
         var result = new Dictionary<TKey, TVal>(comparer);
         int pos = 0;
         while (pos < packet.Length)
@@ -920,7 +954,7 @@ public static class OmniBufOpaque
             var wt = (OmniBufWireType)(tag & 0x0Fu);
             if (fnum == 0)
             {
-                SchemaMeta.ValidateField0(packet, ref pos, wt, 0, OmniBufConstants.MaxNestingDepth);
+                SchemaMeta.ValidateField0(packet, ref pos, wt, 0, maxDepth);
                 continue;
             }
 
@@ -934,12 +968,19 @@ public static class OmniBufOpaque
                     ThrowCorruptPacket($"invalid WireMap header on field #{fieldNum}", pos);
                 }
 
-                result.EnsureCapacity(result.Count + Math.Min(count, 4096));
+                options.ValidateCollectionCount(count);
+                long desiredCap = (long)result.Count + Math.Min(count, 4096);
+                if (desiredCap <= int.MaxValue)
+                {
+                    result.EnsureCapacity((int)desiredCap);
+                }
+
                 for (int i = 0; i < count; i++)
                 {
                     TKey k = keyReader(body, ref p);
                     TVal v = valReader(body, ref p);
                     result[k] = v;
+                    options.ValidateCollectionCount(result.Count);
                 }
 
                 if (p != body.Length)

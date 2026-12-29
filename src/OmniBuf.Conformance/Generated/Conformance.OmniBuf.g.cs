@@ -164,32 +164,40 @@ public sealed partial class ConformanceRequest
         encoder.WriteBoolFieldTag2(0x024A, this.TestOpaqueSpliceShrink);
     }
 
-    private readonly struct OmniBufFreshDecoder : IOmniBufFreshDecoder<global::Omnibuf.Conformance.ConformanceRequest>
+    private readonly struct OmniBufFreshDecoder : IOmniBufFreshOptionsDecoder<global::Omnibuf.Conformance.ConformanceRequest>
     {
         [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
-        public global::Omnibuf.Conformance.ConformanceRequest Decode(OmniBufSpanReader rd)
+        public global::Omnibuf.Conformance.ConformanceRequest Decode(OmniBufSpanReader rd, in UnmarshalOptions options)
         {
             var msg = new global::Omnibuf.Conformance.ConformanceRequest();
-            msg.DecodeOmniBufFresh(rd, 0, OmniBufConstants.MaxNestingDepth);
+            msg.DecodeOmniBufFresh(rd, 0, in options);
             return msg;
         }
     }
 
-    public static global::Omnibuf.Conformance.ConformanceRequest ParseOmniBuf(ReadOnlySpan<byte> data)
+    public static global::Omnibuf.Conformance.ConformanceRequest ParseOmniBuf(ReadOnlySpan<byte> data) =>
+        ParseOmniBuf(data, UnmarshalOptions.Default);
+
+    public static global::Omnibuf.Conformance.ConformanceRequest ParseOmniBuf(ReadOnlySpan<byte> data, UnmarshalOptions options)
     {
+        options.ValidateMessageLength(data.Length);
         if (data.IsEmpty)
         {
             return new global::Omnibuf.Conformance.ConformanceRequest();
         }
-        return OmniBufSpanReader.ParsePinned<global::Omnibuf.Conformance.ConformanceRequest, OmniBufFreshDecoder>(data);
+        return OmniBufSpanReader.ParsePinned<global::Omnibuf.Conformance.ConformanceRequest, OmniBufFreshDecoder>(data, in options);
     }
 
-    public void UnmarshalOmniBuf(ReadOnlySpan<byte> data)
+    public void UnmarshalOmniBuf(ReadOnlySpan<byte> data) =>
+        UnmarshalOmniBuf(data, UnmarshalOptions.Default);
+
+    public void UnmarshalOmniBuf(ReadOnlySpan<byte> data, UnmarshalOptions options)
     {
-        DecodeOmniBuf(data, 0, OmniBufConstants.MaxNestingDepth, merge: false);
+        options.ValidateMessageLength(data.Length);
+        DecodeOmniBuf(data, 0, in options, merge: false);
     }
 
-    internal void DecodeOmniBufFresh(OmniBufSpanReader rd, int depth, int maxDepth)
+    internal void DecodeOmniBufFresh(OmniBufSpanReader rd, int depth, in UnmarshalOptions options)
     {
         if (rd.MatchTag1(0x35))
         {
@@ -240,20 +248,20 @@ public sealed partial class ConformanceRequest
             this.TestOpaqueSpliceShrink = false;
         }
         if (rd.IsAtEnd) return;
-        DecodeOmniBufSlow(rd.RemainingSpan(), 0, 0UL, depth, maxDepth, merge: false, isFresh: true);
+        DecodeOmniBufSlow(rd.RemainingSpan(), 0, 0UL, depth, in options, merge: false, isFresh: true);
     }
 
-    internal void DecodeOmniBuf(ReadOnlySpan<byte> data, int depth, int maxDepth, bool merge)
+    internal void DecodeOmniBuf(ReadOnlySpan<byte> data, int depth, in UnmarshalOptions options, bool merge)
     {
-        if (depth > maxDepth)
+        if (depth > options.MaxNestingDepth)
         {
-            OmniBufDecoder.ThrowMaxDepthExceeded(depth, maxDepth);
+            OmniBufDecoder.ThrowMaxDepthExceeded(depth, options.MaxNestingDepth);
         }
-        DecodeOmniBufSlow(data, 0, 0UL, depth, maxDepth, merge, isFresh: false);
+        DecodeOmniBufSlow(data, 0, 0UL, depth, in options, merge, isFresh: false);
     }
 
     [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
-    private void DecodeOmniBufSlow(ReadOnlySpan<byte> data, int pos, ulong seenLow, int depth, int maxDepth, bool merge, bool isFresh)
+    private void DecodeOmniBufSlow(ReadOnlySpan<byte> data, int pos, ulong seenLow, int depth, in UnmarshalOptions options, bool merge, bool isFresh)
     {
         while (pos < data.Length)
         {
@@ -309,7 +317,7 @@ public sealed partial class ConformanceRequest
                     this.TestOpaqueSpliceShrink = true;
                     break;
                 default:
-                    OmniBufDecoder.SkipUnknownOrField0Tag(data, ref pos, tag, depth, maxDepth);
+                    OmniBufDecoder.SkipUnknownOrField0Tag(data, ref pos, tag, depth, options);
                     break;
             }
         }
@@ -855,33 +863,41 @@ public sealed partial class ConformanceResponse
         encoder.WriteStringFieldTag1(0xD5, this.JsonPayload);
     }
 
-    private readonly struct OmniBufFreshDecoder : IOmniBufFreshDecoder<global::Omnibuf.Conformance.ConformanceResponse>
+    private readonly struct OmniBufFreshDecoder : IOmniBufFreshOptionsDecoder<global::Omnibuf.Conformance.ConformanceResponse>
     {
         [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
-        public global::Omnibuf.Conformance.ConformanceResponse Decode(OmniBufSpanReader rd)
+        public global::Omnibuf.Conformance.ConformanceResponse Decode(OmniBufSpanReader rd, in UnmarshalOptions options)
         {
             var msg = new global::Omnibuf.Conformance.ConformanceResponse();
-            msg.DecodeOmniBufFresh(rd, 0, OmniBufConstants.MaxNestingDepth);
+            msg.DecodeOmniBufFresh(rd, 0, in options);
             return msg;
         }
     }
 
-    public static global::Omnibuf.Conformance.ConformanceResponse ParseOmniBuf(ReadOnlySpan<byte> data)
+    public static global::Omnibuf.Conformance.ConformanceResponse ParseOmniBuf(ReadOnlySpan<byte> data) =>
+        ParseOmniBuf(data, UnmarshalOptions.Default);
+
+    public static global::Omnibuf.Conformance.ConformanceResponse ParseOmniBuf(ReadOnlySpan<byte> data, UnmarshalOptions options)
     {
+        options.ValidateMessageLength(data.Length);
         if (data.IsEmpty)
         {
             return new global::Omnibuf.Conformance.ConformanceResponse();
         }
-        return OmniBufSpanReader.ParsePinned<global::Omnibuf.Conformance.ConformanceResponse, OmniBufFreshDecoder>(data);
+        return OmniBufSpanReader.ParsePinned<global::Omnibuf.Conformance.ConformanceResponse, OmniBufFreshDecoder>(data, in options);
     }
 
-    public void UnmarshalOmniBuf(ReadOnlySpan<byte> data)
+    public void UnmarshalOmniBuf(ReadOnlySpan<byte> data) =>
+        UnmarshalOmniBuf(data, UnmarshalOptions.Default);
+
+    public void UnmarshalOmniBuf(ReadOnlySpan<byte> data, UnmarshalOptions options)
     {
-        DecodeOmniBuf(data, 0, OmniBufConstants.MaxNestingDepth, merge: false);
+        options.ValidateMessageLength(data.Length);
+        DecodeOmniBuf(data, 0, in options, merge: false);
     }
 
     [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
-    internal void DecodeOmniBufFresh(OmniBufSpanReader rd, int depth, int maxDepth)
+    internal void DecodeOmniBufFresh(OmniBufSpanReader rd, int depth, in UnmarshalOptions options)
     {
         if (rd.MatchTag1(0x35))
         {
@@ -908,20 +924,20 @@ public sealed partial class ConformanceResponse
             this.JsonPayload = rd.ReadString();
         }
         if (rd.IsAtEnd) return;
-        DecodeOmniBufSlow(rd.RemainingSpan(), 0, 0UL, depth, maxDepth, merge: false, isFresh: true);
+        DecodeOmniBufSlow(rd.RemainingSpan(), 0, 0UL, depth, in options, merge: false, isFresh: true);
     }
 
-    internal void DecodeOmniBuf(ReadOnlySpan<byte> data, int depth, int maxDepth, bool merge)
+    internal void DecodeOmniBuf(ReadOnlySpan<byte> data, int depth, in UnmarshalOptions options, bool merge)
     {
-        if (depth > maxDepth)
+        if (depth > options.MaxNestingDepth)
         {
-            OmniBufDecoder.ThrowMaxDepthExceeded(depth, maxDepth);
+            OmniBufDecoder.ThrowMaxDepthExceeded(depth, options.MaxNestingDepth);
         }
-        DecodeOmniBufSlow(data, 0, 0UL, depth, maxDepth, merge, isFresh: false);
+        DecodeOmniBufSlow(data, 0, 0UL, depth, in options, merge, isFresh: false);
     }
 
     [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
-    private void DecodeOmniBufSlow(ReadOnlySpan<byte> data, int pos, ulong seenLow, int depth, int maxDepth, bool merge, bool isFresh)
+    private void DecodeOmniBufSlow(ReadOnlySpan<byte> data, int pos, ulong seenLow, int depth, in UnmarshalOptions options, bool merge, bool isFresh)
     {
         while (pos < data.Length)
         {
@@ -953,7 +969,7 @@ public sealed partial class ConformanceResponse
                     this.JsonPayload = OmniBufDecoder.ReadString(data, ref pos);
                     break;
                 default:
-                    OmniBufDecoder.SkipUnknownOrField0Tag(data, ref pos, tag, depth, maxDepth);
+                    OmniBufDecoder.SkipUnknownOrField0Tag(data, ref pos, tag, depth, options);
                     break;
             }
         }
@@ -1439,33 +1455,41 @@ public sealed partial class AllTypesSubMsg
         encoder.WriteSintFieldTag1(0x83, this.Score);
     }
 
-    private readonly struct OmniBufFreshDecoder : IOmniBufFreshDecoder<global::Omnibuf.Conformance.AllTypesSubMsg>
+    private readonly struct OmniBufFreshDecoder : IOmniBufFreshOptionsDecoder<global::Omnibuf.Conformance.AllTypesSubMsg>
     {
         [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
-        public global::Omnibuf.Conformance.AllTypesSubMsg Decode(OmniBufSpanReader rd)
+        public global::Omnibuf.Conformance.AllTypesSubMsg Decode(OmniBufSpanReader rd, in UnmarshalOptions options)
         {
             var msg = new global::Omnibuf.Conformance.AllTypesSubMsg();
-            msg.DecodeOmniBufFresh(rd, 0, OmniBufConstants.MaxNestingDepth);
+            msg.DecodeOmniBufFresh(rd, 0, in options);
             return msg;
         }
     }
 
-    public static global::Omnibuf.Conformance.AllTypesSubMsg ParseOmniBuf(ReadOnlySpan<byte> data)
+    public static global::Omnibuf.Conformance.AllTypesSubMsg ParseOmniBuf(ReadOnlySpan<byte> data) =>
+        ParseOmniBuf(data, UnmarshalOptions.Default);
+
+    public static global::Omnibuf.Conformance.AllTypesSubMsg ParseOmniBuf(ReadOnlySpan<byte> data, UnmarshalOptions options)
     {
+        options.ValidateMessageLength(data.Length);
         if (data.IsEmpty)
         {
             return new global::Omnibuf.Conformance.AllTypesSubMsg();
         }
-        return OmniBufSpanReader.ParsePinned<global::Omnibuf.Conformance.AllTypesSubMsg, OmniBufFreshDecoder>(data);
+        return OmniBufSpanReader.ParsePinned<global::Omnibuf.Conformance.AllTypesSubMsg, OmniBufFreshDecoder>(data, in options);
     }
 
-    public void UnmarshalOmniBuf(ReadOnlySpan<byte> data)
+    public void UnmarshalOmniBuf(ReadOnlySpan<byte> data) =>
+        UnmarshalOmniBuf(data, UnmarshalOptions.Default);
+
+    public void UnmarshalOmniBuf(ReadOnlySpan<byte> data, UnmarshalOptions options)
     {
-        DecodeOmniBuf(data, 0, OmniBufConstants.MaxNestingDepth, merge: false);
+        options.ValidateMessageLength(data.Length);
+        DecodeOmniBuf(data, 0, in options, merge: false);
     }
 
     [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
-    internal void DecodeOmniBufFresh(OmniBufSpanReader rd, int depth, int maxDepth)
+    internal void DecodeOmniBufFresh(OmniBufSpanReader rd, int depth, in UnmarshalOptions options)
     {
         if (rd.MatchTag1(0x21))
         {
@@ -1488,20 +1512,20 @@ public sealed partial class AllTypesSubMsg
             this.Score = OmniBufConstants.ZigZagDecode64(rd.ReadVarint());
         }
         if (rd.IsAtEnd) return;
-        DecodeOmniBufSlow(rd.RemainingSpan(), 0, 0UL, depth, maxDepth, merge: false, isFresh: true);
+        DecodeOmniBufSlow(rd.RemainingSpan(), 0, 0UL, depth, in options, merge: false, isFresh: true);
     }
 
-    internal void DecodeOmniBuf(ReadOnlySpan<byte> data, int depth, int maxDepth, bool merge)
+    internal void DecodeOmniBuf(ReadOnlySpan<byte> data, int depth, in UnmarshalOptions options, bool merge)
     {
-        if (depth > maxDepth)
+        if (depth > options.MaxNestingDepth)
         {
-            OmniBufDecoder.ThrowMaxDepthExceeded(depth, maxDepth);
+            OmniBufDecoder.ThrowMaxDepthExceeded(depth, options.MaxNestingDepth);
         }
-        DecodeOmniBufSlow(data, 0, 0UL, depth, maxDepth, merge, isFresh: false);
+        DecodeOmniBufSlow(data, 0, 0UL, depth, in options, merge, isFresh: false);
     }
 
     [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
-    private void DecodeOmniBufSlow(ReadOnlySpan<byte> data, int pos, ulong seenLow, int depth, int maxDepth, bool merge, bool isFresh)
+    private void DecodeOmniBufSlow(ReadOnlySpan<byte> data, int pos, ulong seenLow, int depth, in UnmarshalOptions options, bool merge, bool isFresh)
     {
         while (pos < data.Length)
         {
@@ -1529,7 +1553,7 @@ public sealed partial class AllTypesSubMsg
                     this.Score = OmniBufConstants.ZigZagDecode64(OmniBufDecoder.ReadVarint(data, ref pos));
                     break;
                 default:
-                    OmniBufDecoder.SkipUnknownOrField0Tag(data, ref pos, tag, depth, maxDepth);
+                    OmniBufDecoder.SkipUnknownOrField0Tag(data, ref pos, tag, depth, options);
                     break;
             }
         }
@@ -2170,23 +2194,31 @@ public sealed partial class TestAllTypes
         encoder.WriteStringFieldTag2(0x052A, this.F20OverflowStr);
     }
 
-    public static global::Omnibuf.Conformance.TestAllTypes ParseOmniBuf(ReadOnlySpan<byte> data)
+    public static global::Omnibuf.Conformance.TestAllTypes ParseOmniBuf(ReadOnlySpan<byte> data) =>
+        ParseOmniBuf(data, UnmarshalOptions.Default);
+
+    public static global::Omnibuf.Conformance.TestAllTypes ParseOmniBuf(ReadOnlySpan<byte> data, UnmarshalOptions options)
     {
+        options.ValidateMessageLength(data.Length);
         var msg = new global::Omnibuf.Conformance.TestAllTypes();
-        msg.DecodeOmniBuf(data, 0, OmniBufConstants.MaxNestingDepth, merge: false);
+        msg.DecodeOmniBuf(data, 0, in options, merge: false);
         return msg;
     }
 
-    public void UnmarshalOmniBuf(ReadOnlySpan<byte> data)
+    public void UnmarshalOmniBuf(ReadOnlySpan<byte> data) =>
+        UnmarshalOmniBuf(data, UnmarshalOptions.Default);
+
+    public void UnmarshalOmniBuf(ReadOnlySpan<byte> data, UnmarshalOptions options)
     {
-        DecodeOmniBuf(data, 0, OmniBufConstants.MaxNestingDepth, merge: false);
+        options.ValidateMessageLength(data.Length);
+        DecodeOmniBuf(data, 0, in options, merge: false);
     }
 
-    internal void DecodeOmniBuf(ReadOnlySpan<byte> data, int depth, int maxDepth, bool merge)
+    internal void DecodeOmniBuf(ReadOnlySpan<byte> data, int depth, in UnmarshalOptions options, bool merge)
     {
-        if (depth > maxDepth)
+        if (depth > options.MaxNestingDepth)
         {
-            OmniBufDecoder.ThrowMaxDepthExceeded(depth, maxDepth);
+            OmniBufDecoder.ThrowMaxDepthExceeded(depth, options.MaxNestingDepth);
         }
         ulong seenLow = 0;
         int pos = 0;
@@ -2238,14 +2270,14 @@ public sealed partial class TestAllTypes
                         subMsg_8 = new global::Omnibuf.Conformance.AllTypesSubMsg();
                         this.F8SubMsg = subMsg_8;
                     }
-                    subMsg_8.DecodeOmniBuf(sub, depth + 1, maxDepth, merge: alreadySeen);
+                    subMsg_8.DecodeOmniBuf(sub, depth + 1, in options, merge: alreadySeen);
                     break;
                 }
                 case 157UL:
                 {
-                    if (depth + 1 > maxDepth)
+                    if (depth + 1 > options.MaxNestingDepth)
                     {
-                        throw new OmniBufException($"omnibuf: WireArray depth {depth + 1} exceeds maximum {maxDepth}");
+                        throw new OmniBufException($"omnibuf: WireArray depth {depth + 1} exceeds maximum {options.MaxNestingDepth}");
                     }
                     bool alreadySeen = ((seenLow & (1UL << 9)) != 0) || merge;
                     seenLow |= (1UL << 9);
@@ -2258,6 +2290,7 @@ public sealed partial class TestAllTypes
                     {
                         this.F9StringArr.Clear();
                     }
+                    options.ValidateCollectionCount((long)this.F9StringArr.Count + count);
                     if (count > 0)
                     {
                         int targetCap = this.F9StringArr.Count + (count <= 4096 ? count : 4096);
@@ -2275,9 +2308,9 @@ public sealed partial class TestAllTypes
                 }
                 case 173UL:
                 {
-                    if (depth + 1 > maxDepth)
+                    if (depth + 1 > options.MaxNestingDepth)
                     {
-                        throw new OmniBufException($"omnibuf: WireArray depth {depth + 1} exceeds maximum {maxDepth}");
+                        throw new OmniBufException($"omnibuf: WireArray depth {depth + 1} exceeds maximum {options.MaxNestingDepth}");
                     }
                     bool alreadySeen = ((seenLow & (1UL << 10)) != 0) || merge;
                     seenLow |= (1UL << 10);
@@ -2290,6 +2323,7 @@ public sealed partial class TestAllTypes
                     {
                         this.F10Uint32Arr.Clear();
                     }
+                    options.ValidateCollectionCount((long)this.F10Uint32Arr.Count + count);
                     if (count > 0)
                     {
                         int targetCap = this.F10Uint32Arr.Count + (count <= 4096 ? count : 4096);
@@ -2307,9 +2341,9 @@ public sealed partial class TestAllTypes
                 }
                 case 189UL:
                 {
-                    if (depth + 1 > maxDepth)
+                    if (depth + 1 > options.MaxNestingDepth)
                     {
-                        throw new OmniBufException($"omnibuf: WireArray depth {depth + 1} exceeds maximum {maxDepth}");
+                        throw new OmniBufException($"omnibuf: WireArray depth {depth + 1} exceeds maximum {options.MaxNestingDepth}");
                     }
                     bool alreadySeen = ((seenLow & (1UL << 11)) != 0) || merge;
                     seenLow |= (1UL << 11);
@@ -2319,6 +2353,7 @@ public sealed partial class TestAllTypes
                         throw new OmniBufException("omnibuf: invalid WireArray header on TestAllTypes.f11_sub_msg_arr");
                     }
                     int prevCount = this.F11SubMsgArr.Count;
+                    options.ValidateCollectionCount(alreadySeen ? (long)prevCount + count : count);
                     if (!alreadySeen && prevCount > 0)
                     {
                         for (int i = 0; i < count; i++)
@@ -2326,12 +2361,12 @@ public sealed partial class TestAllTypes
                             ReadOnlySpan<byte> sub = OmniBufDecoder.ReadLenSlice(body, ref p, 0);
                             if (i < prevCount)
                             {
-                                this.F11SubMsgArr[i].DecodeOmniBuf(sub, depth + 2, maxDepth, merge: false);
+                                this.F11SubMsgArr[i].DecodeOmniBuf(sub, depth + 2, in options, merge: false);
                             }
                             else
                             {
                                 var elem = new global::Omnibuf.Conformance.AllTypesSubMsg();
-                                elem.DecodeOmniBuf(sub, depth + 2, maxDepth, merge: false);
+                                elem.DecodeOmniBuf(sub, depth + 2, in options, merge: false);
                                 this.F11SubMsgArr.Add(elem);
                             }
                         }
@@ -2348,7 +2383,7 @@ public sealed partial class TestAllTypes
                         {
                             ReadOnlySpan<byte> sub = OmniBufDecoder.ReadLenSlice(body, ref p, 0);
                             var elem = new global::Omnibuf.Conformance.AllTypesSubMsg();
-                            elem.DecodeOmniBuf(sub, depth + 2, maxDepth, merge: false);
+                            elem.DecodeOmniBuf(sub, depth + 2, in options, merge: false);
                             this.F11SubMsgArr.Add(elem);
                         }
                     }
@@ -2360,9 +2395,9 @@ public sealed partial class TestAllTypes
                 }
                 case 206UL:
                 {
-                    if (depth + 1 > maxDepth)
+                    if (depth + 1 > options.MaxNestingDepth)
                     {
-                        throw new OmniBufException($"omnibuf: WireMap depth {depth + 1} exceeds maximum {maxDepth}");
+                        throw new OmniBufException($"omnibuf: WireMap depth {depth + 1} exceeds maximum {options.MaxNestingDepth}");
                     }
                     bool alreadySeen = ((seenLow & (1UL << 12)) != 0) || merge;
                     seenLow |= (1UL << 12);
@@ -2375,11 +2410,13 @@ public sealed partial class TestAllTypes
                     {
                         this.F12MapStrUint.Clear();
                     }
+                    options.ValidateCollectionCount(count);
                     for (int i = 0; i < count; i++)
                     {
                         var k = OmniBufDecoder.ReadString(body, ref p);
                         var v = OmniBufDecoder.ReadVarint(body, ref p);
                         this.F12MapStrUint[k] = v;
+                        options.ValidateCollectionCount(this.F12MapStrUint.Count);
                     }
                     if (p != body.Length)
                     {
@@ -2408,7 +2445,7 @@ public sealed partial class TestAllTypes
                     this.F20OverflowStr = OmniBufDecoder.ReadString(data, ref pos);
                     break;
                 default:
-                    OmniBufDecoder.SkipUnknownOrField0Tag(data, ref pos, tag, depth, maxDepth);
+                    OmniBufDecoder.SkipUnknownOrField0Tag(data, ref pos, tag, depth, options);
                     break;
             }
         }

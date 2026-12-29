@@ -15,6 +15,15 @@ public interface IOmniBufFreshDecoder<out T>
 }
 
 /// <summary>
+/// Callback interface implemented by generated value-type decoder adapters for single-pin fast decoding
+/// with explicit <see cref="UnmarshalOptions"/>.
+/// </summary>
+public interface IOmniBufFreshOptionsDecoder<out T>
+{
+    T Decode(OmniBufSpanReader reader, in UnmarshalOptions options);
+}
+
+/// <summary>
 /// Pinned pointer cursor for fast sequential decoding in generated codecs.
 /// Exposes a safe public API (no unsafe code required in generated files) while pinning the
 /// packet once at the top-level parse boundary.
@@ -39,6 +48,16 @@ public unsafe ref struct OmniBufSpanReader
         fixed (byte* start = &MemoryMarshal.GetReference(data))
         {
             return default(TDecoder).Decode(new OmniBufSpanReader(start, data.Length));
+        }
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static T ParsePinned<T, TDecoder>(ReadOnlySpan<byte> data, in UnmarshalOptions options)
+        where TDecoder : struct, IOmniBufFreshOptionsDecoder<T>
+    {
+        fixed (byte* start = &MemoryMarshal.GetReference(data))
+        {
+            return default(TDecoder).Decode(new OmniBufSpanReader(start, data.Length), in options);
         }
     }
 
@@ -605,17 +624,33 @@ public unsafe ref struct OmniBufSpanReader
         _cur = ReadStringArrayCore(_cur, _end, count, target);
     }
 
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static void EnsureRepeatedCapacity<T>(
+        Google.Protobuf.Collections.RepeatedField<T> target,
+        int count,
+        int maxUpfront = 4096)
+    {
+        long total = (long)target.Count + count;
+        if (total > int.MaxValue)
+        {
+            ThrowCollectionCapacityOverflow(total);
+        }
+
+        int step = count <= maxUpfront ? count : maxUpfront;
+        int targetCap = (int)((long)target.Count + step);
+        if (target.Capacity < targetCap)
+        {
+            target.Capacity = targetCap;
+        }
+    }
+
     private static byte* ReadStringArrayCore(
         byte* cur,
         byte* end,
         int count,
         Google.Protobuf.Collections.RepeatedField<string> target)
     {
-        int targetCap = target.Count + (count <= 4096 ? count : 4096);
-        if (target.Capacity < targetCap)
-        {
-            target.Capacity = targetCap;
-        }
+        EnsureRepeatedCapacity(target, count);
 
         for (int i = 0; i < count; i++)
         {
@@ -681,11 +716,7 @@ public unsafe ref struct OmniBufSpanReader
         int count,
         Google.Protobuf.Collections.RepeatedField<uint> target)
     {
-        int targetCap = target.Count + (count <= 4096 ? count : 4096);
-        if (target.Capacity < targetCap)
-        {
-            target.Capacity = targetCap;
-        }
+        EnsureRepeatedCapacity(target, count);
 
         for (int i = 0; i < count; i++)
         {
@@ -772,11 +803,7 @@ public unsafe ref struct OmniBufSpanReader
             ThrowTruncatedFixed64();
         }
 
-        int targetCap = target.Count + count;
-        if (target.Capacity < targetCap)
-        {
-            target.Capacity = targetCap;
-        }
+        EnsureRepeatedCapacity(target, count);
 
         if (BitConverter.IsLittleEndian)
         {
@@ -821,11 +848,7 @@ public unsafe ref struct OmniBufSpanReader
             ThrowTruncatedFixed64();
         }
 
-        int targetCap = target.Count + count;
-        if (target.Capacity < targetCap)
-        {
-            target.Capacity = targetCap;
-        }
+        EnsureRepeatedCapacity(target, count);
 
         if (BitConverter.IsLittleEndian)
         {
@@ -870,11 +893,7 @@ public unsafe ref struct OmniBufSpanReader
             ThrowTruncatedFixed64();
         }
 
-        int targetCap = target.Count + count;
-        if (target.Capacity < targetCap)
-        {
-            target.Capacity = targetCap;
-        }
+        EnsureRepeatedCapacity(target, count);
 
         if (BitConverter.IsLittleEndian)
         {
@@ -919,11 +938,7 @@ public unsafe ref struct OmniBufSpanReader
             ThrowTruncatedFixed32();
         }
 
-        int targetCap = target.Count + count;
-        if (target.Capacity < targetCap)
-        {
-            target.Capacity = targetCap;
-        }
+        EnsureRepeatedCapacity(target, count);
 
         if (BitConverter.IsLittleEndian)
         {
@@ -968,11 +983,7 @@ public unsafe ref struct OmniBufSpanReader
             ThrowTruncatedFixed32();
         }
 
-        int targetCap = target.Count + count;
-        if (target.Capacity < targetCap)
-        {
-            target.Capacity = targetCap;
-        }
+        EnsureRepeatedCapacity(target, count);
 
         if (BitConverter.IsLittleEndian)
         {
@@ -1017,11 +1028,7 @@ public unsafe ref struct OmniBufSpanReader
             ThrowTruncatedFixed32();
         }
 
-        int targetCap = target.Count + count;
-        if (target.Capacity < targetCap)
-        {
-            target.Capacity = targetCap;
-        }
+        EnsureRepeatedCapacity(target, count);
 
         if (BitConverter.IsLittleEndian)
         {
@@ -1065,11 +1072,7 @@ public unsafe ref struct OmniBufSpanReader
             ThrowTruncatedBool();
         }
 
-        int targetCap = target.Count + count;
-        if (target.Capacity < targetCap)
-        {
-            target.Capacity = targetCap;
-        }
+        EnsureRepeatedCapacity(target, count);
 
         for (int i = 0; i < count; i++)
         {
@@ -1114,4 +1117,9 @@ public unsafe ref struct OmniBufSpanReader
     [MethodImpl(MethodImplOptions.NoInlining)]
     private static void ThrowInvalidBoolPadding(byte b) =>
         throw new OmniBufException($"omnibuf: invalid bool padding bits (0x{b:x2})");
+
+    [DoesNotReturn]
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static void ThrowCollectionCapacityOverflow(long count) =>
+        throw new OmniBufException($"omnibuf: collection element count {count} exceeds maximum {int.MaxValue}");
 }

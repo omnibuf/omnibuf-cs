@@ -94,7 +94,7 @@ public readonly record struct UnmarshalOptions
         HashCode.Combine(MaxMessageBytes, MaxCollectionElements, MaxNestingDepth);
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    internal void ValidateMessageLength(int length)
+    public void ValidateMessageLength(int length)
     {
         int maxBytes = MaxMessageBytes;
         if (length > maxBytes)
@@ -104,7 +104,7 @@ public readonly record struct UnmarshalOptions
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    internal void ValidateCollectionCount(long count)
+    public void ValidateCollectionCount(long count)
     {
         int maxElems = MaxCollectionElements;
         if (count > maxElems)

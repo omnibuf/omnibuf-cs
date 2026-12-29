@@ -1739,40 +1739,52 @@ public static class Program
 
         if (emitFastSequential)
         {
-            sb.AppendLine(CultureInfo.InvariantCulture, $"{indent}private readonly struct OmniBufFreshDecoder : IOmniBufFreshDecoder<{msgSym.CSharpFullName}>");
+            sb.AppendLine(CultureInfo.InvariantCulture, $"{indent}private readonly struct OmniBufFreshDecoder : IOmniBufFreshOptionsDecoder<{msgSym.CSharpFullName}>");
             sb.AppendLine(CultureInfo.InvariantCulture, $"{indent}{{");
             sb.AppendLine(CultureInfo.InvariantCulture, $"{indent}    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]");
-            sb.AppendLine(CultureInfo.InvariantCulture, $"{indent}    public {msgSym.CSharpFullName} Decode(OmniBufSpanReader rd)");
+            sb.AppendLine(CultureInfo.InvariantCulture, $"{indent}    public {msgSym.CSharpFullName} Decode(OmniBufSpanReader rd, in UnmarshalOptions options)");
             sb.AppendLine(CultureInfo.InvariantCulture, $"{indent}    {{");
             sb.AppendLine(CultureInfo.InvariantCulture, $"{indent}        var msg = new {msgSym.CSharpFullName}();");
-            sb.AppendLine(CultureInfo.InvariantCulture, $"{indent}        msg.DecodeOmniBufFresh(rd, 0, OmniBufConstants.MaxNestingDepth);");
+            sb.AppendLine(CultureInfo.InvariantCulture, $"{indent}        msg.DecodeOmniBufFresh(rd, 0, in options);");
             sb.AppendLine(CultureInfo.InvariantCulture, $"{indent}        return msg;");
             sb.AppendLine(CultureInfo.InvariantCulture, $"{indent}    }}");
             sb.AppendLine(CultureInfo.InvariantCulture, $"{indent}}}");
             sb.AppendLine();
-            sb.AppendLine(CultureInfo.InvariantCulture, $"{indent}public static {msgSym.CSharpFullName} ParseOmniBuf(ReadOnlySpan<byte> data)");
+            sb.AppendLine(CultureInfo.InvariantCulture, $"{indent}public static {msgSym.CSharpFullName} ParseOmniBuf(ReadOnlySpan<byte> data) =>");
+            sb.AppendLine(CultureInfo.InvariantCulture, $"{indent}    ParseOmniBuf(data, UnmarshalOptions.Default);");
+            sb.AppendLine();
+            sb.AppendLine(CultureInfo.InvariantCulture, $"{indent}public static {msgSym.CSharpFullName} ParseOmniBuf(ReadOnlySpan<byte> data, UnmarshalOptions options)");
             sb.AppendLine(CultureInfo.InvariantCulture, $"{indent}{{");
+            sb.AppendLine(CultureInfo.InvariantCulture, $"{indent}    options.ValidateMessageLength(data.Length);");
             sb.AppendLine(CultureInfo.InvariantCulture, $"{indent}    if (data.IsEmpty)");
             sb.AppendLine(CultureInfo.InvariantCulture, $"{indent}    {{");
             sb.AppendLine(CultureInfo.InvariantCulture, $"{indent}        return new {msgSym.CSharpFullName}();");
             sb.AppendLine(CultureInfo.InvariantCulture, $"{indent}    }}");
-            sb.AppendLine(CultureInfo.InvariantCulture, $"{indent}    return OmniBufSpanReader.ParsePinned<{msgSym.CSharpFullName}, OmniBufFreshDecoder>(data);");
+            sb.AppendLine(CultureInfo.InvariantCulture, $"{indent}    return OmniBufSpanReader.ParsePinned<{msgSym.CSharpFullName}, OmniBufFreshDecoder>(data, in options);");
             sb.AppendLine(CultureInfo.InvariantCulture, $"{indent}}}");
         }
         else
         {
-            sb.AppendLine(CultureInfo.InvariantCulture, $"{indent}public static {msgSym.CSharpFullName} ParseOmniBuf(ReadOnlySpan<byte> data)");
+            sb.AppendLine(CultureInfo.InvariantCulture, $"{indent}public static {msgSym.CSharpFullName} ParseOmniBuf(ReadOnlySpan<byte> data) =>");
+            sb.AppendLine(CultureInfo.InvariantCulture, $"{indent}    ParseOmniBuf(data, UnmarshalOptions.Default);");
+            sb.AppendLine();
+            sb.AppendLine(CultureInfo.InvariantCulture, $"{indent}public static {msgSym.CSharpFullName} ParseOmniBuf(ReadOnlySpan<byte> data, UnmarshalOptions options)");
             sb.AppendLine(CultureInfo.InvariantCulture, $"{indent}{{");
+            sb.AppendLine(CultureInfo.InvariantCulture, $"{indent}    options.ValidateMessageLength(data.Length);");
             sb.AppendLine(CultureInfo.InvariantCulture, $"{indent}    var msg = new {msgSym.CSharpFullName}();");
-            sb.AppendLine(CultureInfo.InvariantCulture, $"{indent}    msg.DecodeOmniBuf(data, 0, OmniBufConstants.MaxNestingDepth, merge: false);");
+            sb.AppendLine(CultureInfo.InvariantCulture, $"{indent}    msg.DecodeOmniBuf(data, 0, in options, merge: false);");
             sb.AppendLine(CultureInfo.InvariantCulture, $"{indent}    return msg;");
             sb.AppendLine(CultureInfo.InvariantCulture, $"{indent}}}");
         }
 
         sb.AppendLine();
-        sb.AppendLine(CultureInfo.InvariantCulture, $"{indent}public void UnmarshalOmniBuf(ReadOnlySpan<byte> data)");
+        sb.AppendLine(CultureInfo.InvariantCulture, $"{indent}public void UnmarshalOmniBuf(ReadOnlySpan<byte> data) =>");
+        sb.AppendLine(CultureInfo.InvariantCulture, $"{indent}    UnmarshalOmniBuf(data, UnmarshalOptions.Default);");
+        sb.AppendLine();
+        sb.AppendLine(CultureInfo.InvariantCulture, $"{indent}public void UnmarshalOmniBuf(ReadOnlySpan<byte> data, UnmarshalOptions options)");
         sb.AppendLine(CultureInfo.InvariantCulture, $"{indent}{{");
-        sb.AppendLine(CultureInfo.InvariantCulture, $"{indent}    DecodeOmniBuf(data, 0, OmniBufConstants.MaxNestingDepth, merge: false);");
+        sb.AppendLine(CultureInfo.InvariantCulture, $"{indent}    options.ValidateMessageLength(data.Length);");
+        sb.AppendLine(CultureInfo.InvariantCulture, $"{indent}    DecodeOmniBuf(data, 0, in options, merge: false);");
         sb.AppendLine(CultureInfo.InvariantCulture, $"{indent}}}");
         sb.AppendLine();
 
@@ -1785,7 +1797,7 @@ public static class Program
                 sb.AppendLine(CultureInfo.InvariantCulture, $"{indent}[System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]");
             }
 
-            sb.AppendLine(CultureInfo.InvariantCulture, $"{indent}internal void DecodeOmniBufFresh(OmniBufSpanReader rd, int depth, int maxDepth)");
+            sb.AppendLine(CultureInfo.InvariantCulture, $"{indent}internal void DecodeOmniBufFresh(OmniBufSpanReader rd, int depth, in UnmarshalOptions options)");
             sb.AppendLine(CultureInfo.InvariantCulture, $"{indent}{{");
             if (needsSeenLow)
             {
@@ -1802,10 +1814,11 @@ public static class Program
                     string elemWt = WireTypeEnumName(f.Type);
                     sb.AppendLine(CultureInfo.InvariantCulture, $"{indent}    if ({matchExpr})");
                     sb.AppendLine(CultureInfo.InvariantCulture, $"{indent}    {{");
-                    sb.AppendLine(CultureInfo.InvariantCulture, $"{indent}        if (depth + 1 > maxDepth) OmniBufDecoder.ThrowMaxDepthExceeded(depth + 1, maxDepth);");
+                    sb.AppendLine(CultureInfo.InvariantCulture, $"{indent}        if (depth + 1 > options.MaxNestingDepth) OmniBufDecoder.ThrowMaxDepthExceeded(depth + 1, options.MaxNestingDepth);");
                     sb.AppendLine(CultureInfo.InvariantCulture, $"{indent}        seenLow |= (1UL << {(int)fnum});");
                     sb.AppendLine(CultureInfo.InvariantCulture, $"{indent}        var body = rd.ReadContainer(2);");
                     sb.AppendLine(CultureInfo.InvariantCulture, $"{indent}        if (!body.TryParseTypedArrayHeader(OmniBufWireType.{elemWt}, out int count)) OmniBufDecoder.ThrowInvalidArrayHeader(\"{msg.Name}.{f.Name}\");");
+                    sb.AppendLine(CultureInfo.InvariantCulture, $"{indent}        options.ValidateCollectionCount((long)this.{prop}.Count + count);");
                     if (f.Type == FieldDescriptorProto.Types.Type.Message)
                     {
                         if (WrapperTypes.TryGetValue(f.TypeName, out WrapperInfo? rWrap))
@@ -1819,7 +1832,7 @@ public static class Program
                             sb.AppendLine(CultureInfo.InvariantCulture, $"{indent}            for (int i = 0; i < count; i++)");
                             sb.AppendLine(CultureInfo.InvariantCulture, $"{indent}            {{");
                             sb.AppendLine(CultureInfo.InvariantCulture, $"{indent}                ReadOnlySpan<byte> sub = body.ReadLenSpan(0);");
-                            sb.AppendLine(CultureInfo.InvariantCulture, $"{indent}                list.Add(OmniBufWrappers.Decode{rWrap.MethodSuffix}(sub, {rWrap.DefaultExpr}, childDepth, maxDepth));");
+                            sb.AppendLine(CultureInfo.InvariantCulture, $"{indent}                list.Add(OmniBufWrappers.Decode{rWrap.MethodSuffix}(sub, {rWrap.DefaultExpr}, childDepth, options.MaxNestingDepth));");
                             sb.AppendLine(CultureInfo.InvariantCulture, $"{indent}            }}");
                             sb.AppendLine(CultureInfo.InvariantCulture, $"{indent}        }}");
                         }
@@ -1831,7 +1844,7 @@ public static class Program
                             sb.AppendLine(CultureInfo.InvariantCulture, $"{indent}        if (count > 0)");
                             sb.AppendLine(CultureInfo.InvariantCulture, $"{indent}        {{");
                             sb.AppendLine(CultureInfo.InvariantCulture, $"{indent}            int childDepth = depth + 2;");
-                            sb.AppendLine(CultureInfo.InvariantCulture, $"{indent}            if (childDepth > maxDepth) OmniBufDecoder.ThrowMaxDepthExceeded(childDepth, maxDepth);");
+                            sb.AppendLine(CultureInfo.InvariantCulture, $"{indent}            if (childDepth > options.MaxNestingDepth) OmniBufDecoder.ThrowMaxDepthExceeded(childDepth, options.MaxNestingDepth);");
                             sb.AppendLine(CultureInfo.InvariantCulture, $"{indent}            var list = this.{prop};");
                             sb.AppendLine(CultureInfo.InvariantCulture, $"{indent}            int targetCap = count <= 4096 ? count : 4096;");
                             sb.AppendLine(CultureInfo.InvariantCulture, $"{indent}            if (list.Capacity < targetCap) list.Capacity = targetCap;");
@@ -1841,14 +1854,14 @@ public static class Program
                             {
                                 sb.AppendLine(CultureInfo.InvariantCulture, $"{indent}                var sub = body.ReadContainer();");
                                 sb.AppendLine(CultureInfo.InvariantCulture, $"{indent}                var elem = new {elemMsgCs}();");
-                                sb.AppendLine(CultureInfo.InvariantCulture, $"{indent}                if (!sub.IsAtEnd) elem.DecodeOmniBufFresh(sub, childDepth, maxDepth);");
+                                sb.AppendLine(CultureInfo.InvariantCulture, $"{indent}                if (!sub.IsAtEnd) elem.DecodeOmniBufFresh(sub, childDepth, in options);");
                                 sb.AppendLine(CultureInfo.InvariantCulture, $"{indent}                list.Add(elem);");
                             }
                             else
                             {
                                 sb.AppendLine(CultureInfo.InvariantCulture, $"{indent}                ReadOnlySpan<byte> sub = body.ReadLenSpan(0);");
                                 sb.AppendLine(CultureInfo.InvariantCulture, $"{indent}                var elem = new {elemMsgCs}();");
-                                sb.AppendLine(CultureInfo.InvariantCulture, $"{indent}                elem.DecodeOmniBuf(sub, childDepth, maxDepth, merge: false);");
+                                sb.AppendLine(CultureInfo.InvariantCulture, $"{indent}                elem.DecodeOmniBuf(sub, childDepth, in options, merge: false);");
                                 sb.AppendLine(CultureInfo.InvariantCulture, $"{indent}                list.Add(elem);");
                             }
 
@@ -1914,7 +1927,7 @@ public static class Program
                     if (WrapperTypes.TryGetValue(f.TypeName, out WrapperInfo? sWrap))
                     {
                         sb.AppendLine(CultureInfo.InvariantCulture, $"{indent}        ReadOnlySpan<byte> sub = rd.ReadLenSpan(0);");
-                        sb.AppendLine(CultureInfo.InvariantCulture, $"{indent}        this.{prop} = OmniBufWrappers.Decode{sWrap.MethodSuffix}(sub, {sWrap.DefaultExpr}, depth + 1, maxDepth);");
+                        sb.AppendLine(CultureInfo.InvariantCulture, $"{indent}        this.{prop} = OmniBufWrappers.Decode{sWrap.MethodSuffix}(sub, {sWrap.DefaultExpr}, depth + 1, options.MaxNestingDepth);");
                     }
                     else
                     {
@@ -1923,18 +1936,18 @@ public static class Program
                         bool subFast = subSym.Message is not null && CanEmitFastSequential(subSym.Message, symbols);
                         if (subFast)
                         {
-                            sb.AppendLine(CultureInfo.InvariantCulture, $"{indent}        if (depth + 1 > maxDepth) OmniBufDecoder.ThrowMaxDepthExceeded(depth + 1, maxDepth);");
+                            sb.AppendLine(CultureInfo.InvariantCulture, $"{indent}        if (depth + 1 > options.MaxNestingDepth) OmniBufDecoder.ThrowMaxDepthExceeded(depth + 1, options.MaxNestingDepth);");
                             sb.AppendLine(CultureInfo.InvariantCulture, $"{indent}        var sub = rd.ReadContainer();");
                             sb.AppendLine(CultureInfo.InvariantCulture, $"{indent}        var subMsg = new {subCs}();");
                             sb.AppendLine(CultureInfo.InvariantCulture, $"{indent}        this.{prop} = subMsg;");
-                            sb.AppendLine(CultureInfo.InvariantCulture, $"{indent}        if (!sub.IsAtEnd) subMsg.DecodeOmniBufFresh(sub, depth + 1, maxDepth);");
+                            sb.AppendLine(CultureInfo.InvariantCulture, $"{indent}        if (!sub.IsAtEnd) subMsg.DecodeOmniBufFresh(sub, depth + 1, in options);");
                         }
                         else
                         {
                             sb.AppendLine(CultureInfo.InvariantCulture, $"{indent}        ReadOnlySpan<byte> sub = rd.ReadLenSpan(0);");
                             sb.AppendLine(CultureInfo.InvariantCulture, $"{indent}        var subMsg = new {subCs}();");
                             sb.AppendLine(CultureInfo.InvariantCulture, $"{indent}        this.{prop} = subMsg;");
-                            sb.AppendLine(CultureInfo.InvariantCulture, $"{indent}        subMsg.DecodeOmniBuf(sub, depth + 1, maxDepth, merge: false);");
+                            sb.AppendLine(CultureInfo.InvariantCulture, $"{indent}        subMsg.DecodeOmniBuf(sub, depth + 1, in options, merge: false);");
                         }
                     }
 
@@ -1953,29 +1966,29 @@ public static class Program
 
             sb.AppendLine(CultureInfo.InvariantCulture, $"{indent}    if (rd.IsAtEnd) return;");
             string seenArg = needsSeenLow ? "seenLow" : "0UL";
-            sb.AppendLine(CultureInfo.InvariantCulture, $"{indent}    DecodeOmniBufSlow(rd.RemainingSpan(), 0, {seenArg}, depth, maxDepth, merge: false, isFresh: true);");
+            sb.AppendLine(CultureInfo.InvariantCulture, $"{indent}    DecodeOmniBufSlow(rd.RemainingSpan(), 0, {seenArg}, depth, in options, merge: false, isFresh: true);");
             sb.AppendLine(CultureInfo.InvariantCulture, $"{indent}}}");
             sb.AppendLine();
-            sb.AppendLine(CultureInfo.InvariantCulture, $"{indent}internal void DecodeOmniBuf(ReadOnlySpan<byte> data, int depth, int maxDepth, bool merge)");
+            sb.AppendLine(CultureInfo.InvariantCulture, $"{indent}internal void DecodeOmniBuf(ReadOnlySpan<byte> data, int depth, in UnmarshalOptions options, bool merge)");
             sb.AppendLine(CultureInfo.InvariantCulture, $"{indent}{{");
-            sb.AppendLine(CultureInfo.InvariantCulture, $"{indent}    if (depth > maxDepth)");
+            sb.AppendLine(CultureInfo.InvariantCulture, $"{indent}    if (depth > options.MaxNestingDepth)");
             sb.AppendLine(CultureInfo.InvariantCulture, $"{indent}    {{");
-            sb.AppendLine(CultureInfo.InvariantCulture, $"{indent}        OmniBufDecoder.ThrowMaxDepthExceeded(depth, maxDepth);");
+            sb.AppendLine(CultureInfo.InvariantCulture, $"{indent}        OmniBufDecoder.ThrowMaxDepthExceeded(depth, options.MaxNestingDepth);");
             sb.AppendLine(CultureInfo.InvariantCulture, $"{indent}    }}");
-            sb.AppendLine(CultureInfo.InvariantCulture, $"{indent}    DecodeOmniBufSlow(data, 0, 0UL, depth, maxDepth, merge, isFresh: false);");
+            sb.AppendLine(CultureInfo.InvariantCulture, $"{indent}    DecodeOmniBufSlow(data, 0, 0UL, depth, in options, merge, isFresh: false);");
             sb.AppendLine(CultureInfo.InvariantCulture, $"{indent}}}");
             sb.AppendLine();
             sb.AppendLine(CultureInfo.InvariantCulture, $"{indent}[System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]");
-            sb.AppendLine(CultureInfo.InvariantCulture, $"{indent}private void DecodeOmniBufSlow(ReadOnlySpan<byte> data, int pos, ulong seenLow, int depth, int maxDepth, bool merge, bool isFresh)");
+            sb.AppendLine(CultureInfo.InvariantCulture, $"{indent}private void DecodeOmniBufSlow(ReadOnlySpan<byte> data, int pos, ulong seenLow, int depth, in UnmarshalOptions options, bool merge, bool isFresh)");
             sb.AppendLine(CultureInfo.InvariantCulture, $"{indent}{{");
         }
         else
         {
-            sb.AppendLine(CultureInfo.InvariantCulture, $"{indent}internal void DecodeOmniBuf(ReadOnlySpan<byte> data, int depth, int maxDepth, bool merge)");
+            sb.AppendLine(CultureInfo.InvariantCulture, $"{indent}internal void DecodeOmniBuf(ReadOnlySpan<byte> data, int depth, in UnmarshalOptions options, bool merge)");
             sb.AppendLine(CultureInfo.InvariantCulture, $"{indent}{{");
-            sb.AppendLine(CultureInfo.InvariantCulture, $"{indent}    if (depth > maxDepth)");
+            sb.AppendLine(CultureInfo.InvariantCulture, $"{indent}    if (depth > options.MaxNestingDepth)");
             sb.AppendLine(CultureInfo.InvariantCulture, $"{indent}    {{");
-            sb.AppendLine(CultureInfo.InvariantCulture, $"{indent}        OmniBufDecoder.ThrowMaxDepthExceeded(depth, maxDepth);");
+            sb.AppendLine(CultureInfo.InvariantCulture, $"{indent}        OmniBufDecoder.ThrowMaxDepthExceeded(depth, options.MaxNestingDepth);");
             sb.AppendLine(CultureInfo.InvariantCulture, $"{indent}    }}");
 
             if (realOneofs.Count > 0)
@@ -2027,9 +2040,9 @@ public static class Program
                 ulong mapTag = ((ulong)fnum << 4) | 14UL;
                 sb.AppendLine(CultureInfo.InvariantCulture, $"{indent}            case {mapTag}UL:");
                 sb.AppendLine(CultureInfo.InvariantCulture, $"{indent}            {{");
-                sb.AppendLine(CultureInfo.InvariantCulture, $"{indent}                if (depth + 1 > maxDepth)");
+                sb.AppendLine(CultureInfo.InvariantCulture, $"{indent}                if (depth + 1 > options.MaxNestingDepth)");
                 sb.AppendLine(CultureInfo.InvariantCulture, $"{indent}                {{");
-                sb.AppendLine(CultureInfo.InvariantCulture, $"{indent}                    throw new OmniBufException($\"omnibuf: WireMap depth {{depth + 1}} exceeds maximum {{maxDepth}}\");");
+                sb.AppendLine(CultureInfo.InvariantCulture, $"{indent}                    throw new OmniBufException($\"omnibuf: WireMap depth {{depth + 1}} exceeds maximum {{options.MaxNestingDepth}}\");");
                 sb.AppendLine(CultureInfo.InvariantCulture, $"{indent}                }}");
                 sb.AppendLine(CultureInfo.InvariantCulture, $"{indent}                bool alreadySeen = {seenCheckExpr} || merge;");
                 sb.AppendLine(CultureInfo.InvariantCulture, $"{indent}                {markSeenStmt}");
@@ -2042,6 +2055,7 @@ public static class Program
                 sb.AppendLine(CultureInfo.InvariantCulture, $"{indent}                {{");
                 sb.AppendLine(CultureInfo.InvariantCulture, $"{indent}                    this.{prop}.Clear();");
                 sb.AppendLine(CultureInfo.InvariantCulture, $"{indent}                }}");
+                sb.AppendLine(CultureInfo.InvariantCulture, $"{indent}                options.ValidateCollectionCount(count);");
                 sb.AppendLine(CultureInfo.InvariantCulture, $"{indent}                for (int i = 0; i < count; i++)");
                 sb.AppendLine(CultureInfo.InvariantCulture, $"{indent}                {{");
                 sb.AppendLine(CultureInfo.InvariantCulture, $"{indent}                    var k = {EmitReadRawValue("body", "p", keyField, symbols)};");
@@ -2050,13 +2064,13 @@ public static class Program
                     sb.AppendLine(CultureInfo.InvariantCulture, $"{indent}                    ReadOnlySpan<byte> sub = OmniBufDecoder.ReadLenSlice(body, ref p, 0);");
                     if (WrapperTypes.TryGetValue(valField.TypeName, out WrapperInfo? mWrap))
                     {
-                        sb.AppendLine(CultureInfo.InvariantCulture, $"{indent}                    var v = OmniBufWrappers.Decode{mWrap.MethodSuffix}(sub, {mWrap.DefaultExpr}, depth + 2, maxDepth);");
+                        sb.AppendLine(CultureInfo.InvariantCulture, $"{indent}                    var v = OmniBufWrappers.Decode{mWrap.MethodSuffix}(sub, {mWrap.DefaultExpr}, depth + 2, options.MaxNestingDepth);");
                     }
                     else
                     {
                         string valMsgCs = symbols[valField.TypeName].CSharpFullName;
                         sb.AppendLine(CultureInfo.InvariantCulture, $"{indent}                    var v = new {valMsgCs}();");
-                        sb.AppendLine(CultureInfo.InvariantCulture, $"{indent}                    v.DecodeOmniBuf(sub, depth + 2, maxDepth, merge: false);");
+                        sb.AppendLine(CultureInfo.InvariantCulture, $"{indent}                    v.DecodeOmniBuf(sub, depth + 2, in options, merge: false);");
                     }
                 }
                 else
@@ -2065,6 +2079,7 @@ public static class Program
                 }
 
                 sb.AppendLine(CultureInfo.InvariantCulture, $"{indent}                    this.{prop}[k] = v;");
+                sb.AppendLine(CultureInfo.InvariantCulture, $"{indent}                    options.ValidateCollectionCount(this.{prop}.Count);");
                 sb.AppendLine(CultureInfo.InvariantCulture, $"{indent}                }}");
                 sb.AppendLine(CultureInfo.InvariantCulture, $"{indent}                if (p != body.Length)");
                 sb.AppendLine(CultureInfo.InvariantCulture, $"{indent}                {{");
@@ -2081,9 +2096,9 @@ public static class Program
                 ulong arrTag = ((ulong)fnum << 4) | 13UL;
                 sb.AppendLine(CultureInfo.InvariantCulture, $"{indent}            case {arrTag}UL:");
                 sb.AppendLine(CultureInfo.InvariantCulture, $"{indent}            {{");
-                sb.AppendLine(CultureInfo.InvariantCulture, $"{indent}                if (depth + 1 > maxDepth)");
+                sb.AppendLine(CultureInfo.InvariantCulture, $"{indent}                if (depth + 1 > options.MaxNestingDepth)");
                 sb.AppendLine(CultureInfo.InvariantCulture, $"{indent}                {{");
-                sb.AppendLine(CultureInfo.InvariantCulture, $"{indent}                    throw new OmniBufException($\"omnibuf: WireArray depth {{depth + 1}} exceeds maximum {{maxDepth}}\");");
+                sb.AppendLine(CultureInfo.InvariantCulture, $"{indent}                    throw new OmniBufException($\"omnibuf: WireArray depth {{depth + 1}} exceeds maximum {{options.MaxNestingDepth}}\");");
                 sb.AppendLine(CultureInfo.InvariantCulture, $"{indent}                }}");
                 sb.AppendLine(CultureInfo.InvariantCulture, $"{indent}                bool alreadySeen = {seenCheckExpr} || merge;");
                 sb.AppendLine(CultureInfo.InvariantCulture, $"{indent}                {markSeenStmt}");
@@ -2100,6 +2115,7 @@ public static class Program
                         sb.AppendLine(CultureInfo.InvariantCulture, $"{indent}                {{");
                         sb.AppendLine(CultureInfo.InvariantCulture, $"{indent}                    this.{prop}.Clear();");
                         sb.AppendLine(CultureInfo.InvariantCulture, $"{indent}                }}");
+                        sb.AppendLine(CultureInfo.InvariantCulture, $"{indent}                options.ValidateCollectionCount((long)this.{prop}.Count + count);");
                         sb.AppendLine(CultureInfo.InvariantCulture, $"{indent}                if (count > 0)");
                         sb.AppendLine(CultureInfo.InvariantCulture, $"{indent}                {{");
                         sb.AppendLine(CultureInfo.InvariantCulture, $"{indent}                    int targetCap = this.{prop}.Count + (count <= 4096 ? count : 4096);");
@@ -2107,7 +2123,7 @@ public static class Program
                         sb.AppendLine(CultureInfo.InvariantCulture, $"{indent}                    for (int i = 0; i < count; i++)");
                         sb.AppendLine(CultureInfo.InvariantCulture, $"{indent}                    {{");
                         sb.AppendLine(CultureInfo.InvariantCulture, $"{indent}                        ReadOnlySpan<byte> sub = OmniBufDecoder.ReadLenSlice(body, ref p, 0);");
-                        sb.AppendLine(CultureInfo.InvariantCulture, $"{indent}                        this.{prop}.Add(OmniBufWrappers.Decode{rWrap.MethodSuffix}(sub, {rWrap.DefaultExpr}, depth + 2, maxDepth));");
+                        sb.AppendLine(CultureInfo.InvariantCulture, $"{indent}                        this.{prop}.Add(OmniBufWrappers.Decode{rWrap.MethodSuffix}(sub, {rWrap.DefaultExpr}, depth + 2, options.MaxNestingDepth));");
                         sb.AppendLine(CultureInfo.InvariantCulture, $"{indent}                    }}");
                         sb.AppendLine(CultureInfo.InvariantCulture, $"{indent}                }}");
                     }
@@ -2115,6 +2131,7 @@ public static class Program
                     {
                         string elemMsgCs = symbols[f.TypeName].CSharpFullName;
                         sb.AppendLine(CultureInfo.InvariantCulture, $"{indent}                int prevCount = this.{prop}.Count;");
+                        sb.AppendLine(CultureInfo.InvariantCulture, $"{indent}                options.ValidateCollectionCount(alreadySeen ? (long)prevCount + count : count);");
                         sb.AppendLine(CultureInfo.InvariantCulture, $"{indent}                if (!alreadySeen && prevCount > 0)");
                         sb.AppendLine(CultureInfo.InvariantCulture, $"{indent}                {{");
                         sb.AppendLine(CultureInfo.InvariantCulture, $"{indent}                    for (int i = 0; i < count; i++)");
@@ -2122,12 +2139,12 @@ public static class Program
                         sb.AppendLine(CultureInfo.InvariantCulture, $"{indent}                        ReadOnlySpan<byte> sub = OmniBufDecoder.ReadLenSlice(body, ref p, 0);");
                         sb.AppendLine(CultureInfo.InvariantCulture, $"{indent}                        if (i < prevCount)");
                         sb.AppendLine(CultureInfo.InvariantCulture, $"{indent}                        {{");
-                        sb.AppendLine(CultureInfo.InvariantCulture, $"{indent}                            this.{prop}[i].DecodeOmniBuf(sub, depth + 2, maxDepth, merge: false);");
+                        sb.AppendLine(CultureInfo.InvariantCulture, $"{indent}                            this.{prop}[i].DecodeOmniBuf(sub, depth + 2, in options, merge: false);");
                         sb.AppendLine(CultureInfo.InvariantCulture, $"{indent}                        }}");
                         sb.AppendLine(CultureInfo.InvariantCulture, $"{indent}                        else");
                         sb.AppendLine(CultureInfo.InvariantCulture, $"{indent}                        {{");
                         sb.AppendLine(CultureInfo.InvariantCulture, $"{indent}                            var elem = new {elemMsgCs}();");
-                        sb.AppendLine(CultureInfo.InvariantCulture, $"{indent}                            elem.DecodeOmniBuf(sub, depth + 2, maxDepth, merge: false);");
+                        sb.AppendLine(CultureInfo.InvariantCulture, $"{indent}                            elem.DecodeOmniBuf(sub, depth + 2, in options, merge: false);");
                         sb.AppendLine(CultureInfo.InvariantCulture, $"{indent}                            this.{prop}.Add(elem);");
                         sb.AppendLine(CultureInfo.InvariantCulture, $"{indent}                        }}");
                         sb.AppendLine(CultureInfo.InvariantCulture, $"{indent}                    }}");
@@ -2144,7 +2161,7 @@ public static class Program
                         sb.AppendLine(CultureInfo.InvariantCulture, $"{indent}                    {{");
                         sb.AppendLine(CultureInfo.InvariantCulture, $"{indent}                        ReadOnlySpan<byte> sub = OmniBufDecoder.ReadLenSlice(body, ref p, 0);");
                         sb.AppendLine(CultureInfo.InvariantCulture, $"{indent}                        var elem = new {elemMsgCs}();");
-                        sb.AppendLine(CultureInfo.InvariantCulture, $"{indent}                        elem.DecodeOmniBuf(sub, depth + 2, maxDepth, merge: false);");
+                        sb.AppendLine(CultureInfo.InvariantCulture, $"{indent}                        elem.DecodeOmniBuf(sub, depth + 2, in options, merge: false);");
                         sb.AppendLine(CultureInfo.InvariantCulture, $"{indent}                        this.{prop}.Add(elem);");
                         sb.AppendLine(CultureInfo.InvariantCulture, $"{indent}                    }}");
                         sb.AppendLine(CultureInfo.InvariantCulture, $"{indent}                }}");
@@ -2156,6 +2173,7 @@ public static class Program
                     sb.AppendLine(CultureInfo.InvariantCulture, $"{indent}                {{");
                     sb.AppendLine(CultureInfo.InvariantCulture, $"{indent}                    this.{prop}.Clear();");
                     sb.AppendLine(CultureInfo.InvariantCulture, $"{indent}                }}");
+                    sb.AppendLine(CultureInfo.InvariantCulture, $"{indent}                options.ValidateCollectionCount((long)this.{prop}.Count + count);");
                     sb.AppendLine(CultureInfo.InvariantCulture, $"{indent}                if (count > 0)");
                     sb.AppendLine(CultureInfo.InvariantCulture, $"{indent}                {{");
                     sb.AppendLine(CultureInfo.InvariantCulture, $"{indent}                    int targetCap = this.{prop}.Count + (count <= 4096 ? count : 4096);");
@@ -2212,7 +2230,7 @@ public static class Program
                         sb.AppendLine(CultureInfo.InvariantCulture, $"{indent}                {sWrap.ScalarCsType} prev = alreadySeen && this.{prop} is {{ }} prevVal_{fnum} ? prevVal_{fnum} : {sWrap.DefaultExpr};");
                     }
 
-                    sb.AppendLine(CultureInfo.InvariantCulture, $"{indent}                this.{prop} = OmniBufWrappers.Decode{sWrap.MethodSuffix}(sub, prev, depth + 1, maxDepth);");
+                    sb.AppendLine(CultureInfo.InvariantCulture, $"{indent}                this.{prop} = OmniBufWrappers.Decode{sWrap.MethodSuffix}(sub, prev, depth + 1, options.MaxNestingDepth);");
                 }
                 else
                 {
@@ -2224,11 +2242,11 @@ public static class Program
                         sb.AppendLine(CultureInfo.InvariantCulture, $"{indent}                {{");
                         sb.AppendLine(CultureInfo.InvariantCulture, $"{indent}                    var subMsg_{fnum} = new {subCs}();");
                         sb.AppendLine(CultureInfo.InvariantCulture, $"{indent}                    this.{prop} = subMsg_{fnum};");
-                        sb.AppendLine(CultureInfo.InvariantCulture, $"{indent}                    subMsg_{fnum}.DecodeOmniBuf(sub, depth + 1, maxDepth, merge: false);");
+                        sb.AppendLine(CultureInfo.InvariantCulture, $"{indent}                    subMsg_{fnum}.DecodeOmniBuf(sub, depth + 1, in options, merge: false);");
                         sb.AppendLine(CultureInfo.InvariantCulture, $"{indent}                }}");
                         sb.AppendLine(CultureInfo.InvariantCulture, $"{indent}                else");
                         sb.AppendLine(CultureInfo.InvariantCulture, $"{indent}                {{");
-                        sb.AppendLine(CultureInfo.InvariantCulture, $"{indent}                    existing_{fnum}.DecodeOmniBuf(sub, depth + 1, maxDepth, merge: alreadySeen);");
+                        sb.AppendLine(CultureInfo.InvariantCulture, $"{indent}                    existing_{fnum}.DecodeOmniBuf(sub, depth + 1, in options, merge: alreadySeen);");
                         sb.AppendLine(CultureInfo.InvariantCulture, $"{indent}                }}");
                     }
                     else
@@ -2239,7 +2257,7 @@ public static class Program
                         sb.AppendLine(CultureInfo.InvariantCulture, $"{indent}                    subMsg_{fnum} = new {subCs}();");
                         sb.AppendLine(CultureInfo.InvariantCulture, $"{indent}                    this.{prop} = subMsg_{fnum};");
                         sb.AppendLine(CultureInfo.InvariantCulture, $"{indent}                }}");
-                        sb.AppendLine(CultureInfo.InvariantCulture, $"{indent}                subMsg_{fnum}.DecodeOmniBuf(sub, depth + 1, maxDepth, merge: alreadySeen);");
+                        sb.AppendLine(CultureInfo.InvariantCulture, $"{indent}                subMsg_{fnum}.DecodeOmniBuf(sub, depth + 1, in options, merge: alreadySeen);");
                     }
                 }
 
@@ -2256,7 +2274,7 @@ public static class Program
         }
 
         sb.AppendLine(CultureInfo.InvariantCulture, $"{indent}            default:");
-        sb.AppendLine(CultureInfo.InvariantCulture, $"{indent}                OmniBufDecoder.SkipUnknownOrField0Tag(data, ref pos, tag, depth, maxDepth);");
+        sb.AppendLine(CultureInfo.InvariantCulture, $"{indent}                OmniBufDecoder.SkipUnknownOrField0Tag(data, ref pos, tag, depth, options);");
         sb.AppendLine(CultureInfo.InvariantCulture, $"{indent}                break;");
         sb.AppendLine(CultureInfo.InvariantCulture, $"{indent}        }}");
         sb.AppendLine(CultureInfo.InvariantCulture, $"{indent}    }}");

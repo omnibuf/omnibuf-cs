@@ -1196,23 +1196,31 @@ public sealed partial class OuterEnvelope
         }
     }
 
-    public static global::Omnibuf.Conformance.OuterEnvelope ParseOmniBuf(ReadOnlySpan<byte> data)
+    public static global::Omnibuf.Conformance.OuterEnvelope ParseOmniBuf(ReadOnlySpan<byte> data) =>
+        ParseOmniBuf(data, UnmarshalOptions.Default);
+
+    public static global::Omnibuf.Conformance.OuterEnvelope ParseOmniBuf(ReadOnlySpan<byte> data, UnmarshalOptions options)
     {
+        options.ValidateMessageLength(data.Length);
         var msg = new global::Omnibuf.Conformance.OuterEnvelope();
-        msg.DecodeOmniBuf(data, 0, OmniBufConstants.MaxNestingDepth, merge: false);
+        msg.DecodeOmniBuf(data, 0, in options, merge: false);
         return msg;
     }
 
-    public void UnmarshalOmniBuf(ReadOnlySpan<byte> data)
+    public void UnmarshalOmniBuf(ReadOnlySpan<byte> data) =>
+        UnmarshalOmniBuf(data, UnmarshalOptions.Default);
+
+    public void UnmarshalOmniBuf(ReadOnlySpan<byte> data, UnmarshalOptions options)
     {
-        DecodeOmniBuf(data, 0, OmniBufConstants.MaxNestingDepth, merge: false);
+        options.ValidateMessageLength(data.Length);
+        DecodeOmniBuf(data, 0, in options, merge: false);
     }
 
-    internal void DecodeOmniBuf(ReadOnlySpan<byte> data, int depth, int maxDepth, bool merge)
+    internal void DecodeOmniBuf(ReadOnlySpan<byte> data, int depth, in UnmarshalOptions options, bool merge)
     {
-        if (depth > maxDepth)
+        if (depth > options.MaxNestingDepth)
         {
-            OmniBufDecoder.ThrowMaxDepthExceeded(depth, maxDepth);
+            OmniBufDecoder.ThrowMaxDepthExceeded(depth, options.MaxNestingDepth);
         }
         if (!merge)
         {
@@ -1229,9 +1237,9 @@ public sealed partial class OuterEnvelope
             {
                 case 30UL:
                 {
-                    if (depth + 1 > maxDepth)
+                    if (depth + 1 > options.MaxNestingDepth)
                     {
-                        throw new OmniBufException($"omnibuf: WireMap depth {depth + 1} exceeds maximum {maxDepth}");
+                        throw new OmniBufException($"omnibuf: WireMap depth {depth + 1} exceeds maximum {options.MaxNestingDepth}");
                     }
                     bool alreadySeen = ((seenLow & (1UL << 1)) != 0) || merge;
                     seenLow |= (1UL << 1);
@@ -1244,11 +1252,13 @@ public sealed partial class OuterEnvelope
                     {
                         this.MapI32Str.Clear();
                     }
+                    options.ValidateCollectionCount(count);
                     for (int i = 0; i < count; i++)
                     {
                         var k = (int)OmniBufConstants.ZigZagDecode64(OmniBufDecoder.ReadVarint(body, ref p));
                         var v = OmniBufDecoder.ReadString(body, ref p);
                         this.MapI32Str[k] = v;
+                        options.ValidateCollectionCount(this.MapI32Str.Count);
                     }
                     if (p != body.Length)
                     {
@@ -1258,9 +1268,9 @@ public sealed partial class OuterEnvelope
                 }
                 case 46UL:
                 {
-                    if (depth + 1 > maxDepth)
+                    if (depth + 1 > options.MaxNestingDepth)
                     {
-                        throw new OmniBufException($"omnibuf: WireMap depth {depth + 1} exceeds maximum {maxDepth}");
+                        throw new OmniBufException($"omnibuf: WireMap depth {depth + 1} exceeds maximum {options.MaxNestingDepth}");
                     }
                     bool alreadySeen = ((seenLow & (1UL << 2)) != 0) || merge;
                     seenLow |= (1UL << 2);
@@ -1273,11 +1283,13 @@ public sealed partial class OuterEnvelope
                     {
                         this.MapI64U32.Clear();
                     }
+                    options.ValidateCollectionCount(count);
                     for (int i = 0; i < count; i++)
                     {
                         var k = OmniBufConstants.ZigZagDecode64(OmniBufDecoder.ReadVarint(body, ref p));
                         var v = (uint)OmniBufDecoder.ReadVarint(body, ref p);
                         this.MapI64U32[k] = v;
+                        options.ValidateCollectionCount(this.MapI64U32.Count);
                     }
                     if (p != body.Length)
                     {
@@ -1287,9 +1299,9 @@ public sealed partial class OuterEnvelope
                 }
                 case 62UL:
                 {
-                    if (depth + 1 > maxDepth)
+                    if (depth + 1 > options.MaxNestingDepth)
                     {
-                        throw new OmniBufException($"omnibuf: WireMap depth {depth + 1} exceeds maximum {maxDepth}");
+                        throw new OmniBufException($"omnibuf: WireMap depth {depth + 1} exceeds maximum {options.MaxNestingDepth}");
                     }
                     bool alreadySeen = ((seenLow & (1UL << 3)) != 0) || merge;
                     seenLow |= (1UL << 3);
@@ -1302,11 +1314,13 @@ public sealed partial class OuterEnvelope
                     {
                         this.MapU32Enum.Clear();
                     }
+                    options.ValidateCollectionCount(count);
                     for (int i = 0; i < count; i++)
                     {
                         var k = (uint)OmniBufDecoder.ReadVarint(body, ref p);
                         var v = (global::Omnibuf.Conformance.AdvancedStatus)(int)OmniBufConstants.ZigZagDecode64(OmniBufDecoder.ReadVarint(body, ref p));
                         this.MapU32Enum[k] = v;
+                        options.ValidateCollectionCount(this.MapU32Enum.Count);
                     }
                     if (p != body.Length)
                     {
@@ -1316,9 +1330,9 @@ public sealed partial class OuterEnvelope
                 }
                 case 78UL:
                 {
-                    if (depth + 1 > maxDepth)
+                    if (depth + 1 > options.MaxNestingDepth)
                     {
-                        throw new OmniBufException($"omnibuf: WireMap depth {depth + 1} exceeds maximum {maxDepth}");
+                        throw new OmniBufException($"omnibuf: WireMap depth {depth + 1} exceeds maximum {options.MaxNestingDepth}");
                     }
                     bool alreadySeen = ((seenLow & (1UL << 4)) != 0) || merge;
                     seenLow |= (1UL << 4);
@@ -1331,13 +1345,15 @@ public sealed partial class OuterEnvelope
                     {
                         this.MapU64Msg.Clear();
                     }
+                    options.ValidateCollectionCount(count);
                     for (int i = 0; i < count; i++)
                     {
                         var k = OmniBufDecoder.ReadVarint(body, ref p);
                         ReadOnlySpan<byte> sub = OmniBufDecoder.ReadLenSlice(body, ref p, 0);
                         var v = new global::Omnibuf.Conformance.OuterEnvelope.Types.InnerPayload();
-                        v.DecodeOmniBuf(sub, depth + 2, maxDepth, merge: false);
+                        v.DecodeOmniBuf(sub, depth + 2, in options, merge: false);
                         this.MapU64Msg[k] = v;
+                        options.ValidateCollectionCount(this.MapU64Msg.Count);
                     }
                     if (p != body.Length)
                     {
@@ -1347,9 +1363,9 @@ public sealed partial class OuterEnvelope
                 }
                 case 94UL:
                 {
-                    if (depth + 1 > maxDepth)
+                    if (depth + 1 > options.MaxNestingDepth)
                     {
-                        throw new OmniBufException($"omnibuf: WireMap depth {depth + 1} exceeds maximum {maxDepth}");
+                        throw new OmniBufException($"omnibuf: WireMap depth {depth + 1} exceeds maximum {options.MaxNestingDepth}");
                     }
                     bool alreadySeen = ((seenLow & (1UL << 5)) != 0) || merge;
                     seenLow |= (1UL << 5);
@@ -1362,11 +1378,13 @@ public sealed partial class OuterEnvelope
                     {
                         this.MapS32S64.Clear();
                     }
+                    options.ValidateCollectionCount(count);
                     for (int i = 0; i < count; i++)
                     {
                         var k = (int)OmniBufConstants.ZigZagDecode64(OmniBufDecoder.ReadVarint(body, ref p));
                         var v = OmniBufConstants.ZigZagDecode64(OmniBufDecoder.ReadVarint(body, ref p));
                         this.MapS32S64[k] = v;
+                        options.ValidateCollectionCount(this.MapS32S64.Count);
                     }
                     if (p != body.Length)
                     {
@@ -1376,9 +1394,9 @@ public sealed partial class OuterEnvelope
                 }
                 case 110UL:
                 {
-                    if (depth + 1 > maxDepth)
+                    if (depth + 1 > options.MaxNestingDepth)
                     {
-                        throw new OmniBufException($"omnibuf: WireMap depth {depth + 1} exceeds maximum {maxDepth}");
+                        throw new OmniBufException($"omnibuf: WireMap depth {depth + 1} exceeds maximum {options.MaxNestingDepth}");
                     }
                     bool alreadySeen = ((seenLow & (1UL << 6)) != 0) || merge;
                     seenLow |= (1UL << 6);
@@ -1391,11 +1409,13 @@ public sealed partial class OuterEnvelope
                     {
                         this.MapS64Bool.Clear();
                     }
+                    options.ValidateCollectionCount(count);
                     for (int i = 0; i < count; i++)
                     {
                         var k = OmniBufConstants.ZigZagDecode64(OmniBufDecoder.ReadVarint(body, ref p));
                         var v = OmniBufDecoder.ReadBoolElement(body, ref p);
                         this.MapS64Bool[k] = v;
+                        options.ValidateCollectionCount(this.MapS64Bool.Count);
                     }
                     if (p != body.Length)
                     {
@@ -1405,9 +1425,9 @@ public sealed partial class OuterEnvelope
                 }
                 case 126UL:
                 {
-                    if (depth + 1 > maxDepth)
+                    if (depth + 1 > options.MaxNestingDepth)
                     {
-                        throw new OmniBufException($"omnibuf: WireMap depth {depth + 1} exceeds maximum {maxDepth}");
+                        throw new OmniBufException($"omnibuf: WireMap depth {depth + 1} exceeds maximum {options.MaxNestingDepth}");
                     }
                     bool alreadySeen = ((seenLow & (1UL << 7)) != 0) || merge;
                     seenLow |= (1UL << 7);
@@ -1420,11 +1440,13 @@ public sealed partial class OuterEnvelope
                     {
                         this.MapF32Flt.Clear();
                     }
+                    options.ValidateCollectionCount(count);
                     for (int i = 0; i < count; i++)
                     {
                         var k = OmniBufDecoder.ReadFixed32(body, ref p);
                         var v = BitConverter.UInt32BitsToSingle(OmniBufDecoder.ReadFixed32(body, ref p));
                         this.MapF32Flt[k] = v;
+                        options.ValidateCollectionCount(this.MapF32Flt.Count);
                     }
                     if (p != body.Length)
                     {
@@ -1434,9 +1456,9 @@ public sealed partial class OuterEnvelope
                 }
                 case 142UL:
                 {
-                    if (depth + 1 > maxDepth)
+                    if (depth + 1 > options.MaxNestingDepth)
                     {
-                        throw new OmniBufException($"omnibuf: WireMap depth {depth + 1} exceeds maximum {maxDepth}");
+                        throw new OmniBufException($"omnibuf: WireMap depth {depth + 1} exceeds maximum {options.MaxNestingDepth}");
                     }
                     bool alreadySeen = ((seenLow & (1UL << 8)) != 0) || merge;
                     seenLow |= (1UL << 8);
@@ -1449,11 +1471,13 @@ public sealed partial class OuterEnvelope
                     {
                         this.MapF64Dbl.Clear();
                     }
+                    options.ValidateCollectionCount(count);
                     for (int i = 0; i < count; i++)
                     {
                         var k = OmniBufDecoder.ReadFixed64(body, ref p);
                         var v = BitConverter.UInt64BitsToDouble(OmniBufDecoder.ReadFixed64(body, ref p));
                         this.MapF64Dbl[k] = v;
+                        options.ValidateCollectionCount(this.MapF64Dbl.Count);
                     }
                     if (p != body.Length)
                     {
@@ -1463,9 +1487,9 @@ public sealed partial class OuterEnvelope
                 }
                 case 158UL:
                 {
-                    if (depth + 1 > maxDepth)
+                    if (depth + 1 > options.MaxNestingDepth)
                     {
-                        throw new OmniBufException($"omnibuf: WireMap depth {depth + 1} exceeds maximum {maxDepth}");
+                        throw new OmniBufException($"omnibuf: WireMap depth {depth + 1} exceeds maximum {options.MaxNestingDepth}");
                     }
                     bool alreadySeen = ((seenLow & (1UL << 9)) != 0) || merge;
                     seenLow |= (1UL << 9);
@@ -1478,11 +1502,13 @@ public sealed partial class OuterEnvelope
                     {
                         this.MapSf32Bytes.Clear();
                     }
+                    options.ValidateCollectionCount(count);
                     for (int i = 0; i < count; i++)
                     {
                         var k = (int)OmniBufDecoder.ReadFixed32(body, ref p);
                         var v = ByteString.CopyFrom(OmniBufDecoder.ReadLenSlice(body, ref p, 0));
                         this.MapSf32Bytes[k] = v;
+                        options.ValidateCollectionCount(this.MapSf32Bytes.Count);
                     }
                     if (p != body.Length)
                     {
@@ -1492,9 +1518,9 @@ public sealed partial class OuterEnvelope
                 }
                 case 174UL:
                 {
-                    if (depth + 1 > maxDepth)
+                    if (depth + 1 > options.MaxNestingDepth)
                     {
-                        throw new OmniBufException($"omnibuf: WireMap depth {depth + 1} exceeds maximum {maxDepth}");
+                        throw new OmniBufException($"omnibuf: WireMap depth {depth + 1} exceeds maximum {options.MaxNestingDepth}");
                     }
                     bool alreadySeen = ((seenLow & (1UL << 10)) != 0) || merge;
                     seenLow |= (1UL << 10);
@@ -1507,11 +1533,13 @@ public sealed partial class OuterEnvelope
                     {
                         this.MapSf64F64.Clear();
                     }
+                    options.ValidateCollectionCount(count);
                     for (int i = 0; i < count; i++)
                     {
                         var k = (long)OmniBufDecoder.ReadFixed64(body, ref p);
                         var v = OmniBufDecoder.ReadFixed64(body, ref p);
                         this.MapSf64F64[k] = v;
+                        options.ValidateCollectionCount(this.MapSf64F64.Count);
                     }
                     if (p != body.Length)
                     {
@@ -1521,9 +1549,9 @@ public sealed partial class OuterEnvelope
                 }
                 case 190UL:
                 {
-                    if (depth + 1 > maxDepth)
+                    if (depth + 1 > options.MaxNestingDepth)
                     {
-                        throw new OmniBufException($"omnibuf: WireMap depth {depth + 1} exceeds maximum {maxDepth}");
+                        throw new OmniBufException($"omnibuf: WireMap depth {depth + 1} exceeds maximum {options.MaxNestingDepth}");
                     }
                     bool alreadySeen = ((seenLow & (1UL << 11)) != 0) || merge;
                     seenLow |= (1UL << 11);
@@ -1536,11 +1564,13 @@ public sealed partial class OuterEnvelope
                     {
                         this.MapBoolStr.Clear();
                     }
+                    options.ValidateCollectionCount(count);
                     for (int i = 0; i < count; i++)
                     {
                         var k = OmniBufDecoder.ReadBoolElement(body, ref p);
                         var v = OmniBufDecoder.ReadString(body, ref p);
                         this.MapBoolStr[k] = v;
+                        options.ValidateCollectionCount(this.MapBoolStr.Count);
                     }
                     if (p != body.Length)
                     {
@@ -1550,9 +1580,9 @@ public sealed partial class OuterEnvelope
                 }
                 case 206UL:
                 {
-                    if (depth + 1 > maxDepth)
+                    if (depth + 1 > options.MaxNestingDepth)
                     {
-                        throw new OmniBufException($"omnibuf: WireMap depth {depth + 1} exceeds maximum {maxDepth}");
+                        throw new OmniBufException($"omnibuf: WireMap depth {depth + 1} exceeds maximum {options.MaxNestingDepth}");
                     }
                     bool alreadySeen = ((seenLow & (1UL << 12)) != 0) || merge;
                     seenLow |= (1UL << 12);
@@ -1565,12 +1595,14 @@ public sealed partial class OuterEnvelope
                     {
                         this.MapStrWrap.Clear();
                     }
+                    options.ValidateCollectionCount(count);
                     for (int i = 0; i < count; i++)
                     {
                         var k = OmniBufDecoder.ReadString(body, ref p);
                         ReadOnlySpan<byte> sub = OmniBufDecoder.ReadLenSlice(body, ref p, 0);
-                        var v = OmniBufWrappers.DecodeInt32(sub, 0, depth + 2, maxDepth);
+                        var v = OmniBufWrappers.DecodeInt32(sub, 0, depth + 2, options.MaxNestingDepth);
                         this.MapStrWrap[k] = v;
+                        options.ValidateCollectionCount(this.MapStrWrap.Count);
                     }
                     if (p != body.Length)
                     {
@@ -1580,9 +1612,9 @@ public sealed partial class OuterEnvelope
                 }
                 case 221UL:
                 {
-                    if (depth + 1 > maxDepth)
+                    if (depth + 1 > options.MaxNestingDepth)
                     {
-                        throw new OmniBufException($"omnibuf: WireArray depth {depth + 1} exceeds maximum {maxDepth}");
+                        throw new OmniBufException($"omnibuf: WireArray depth {depth + 1} exceeds maximum {options.MaxNestingDepth}");
                     }
                     bool alreadySeen = ((seenLow & (1UL << 13)) != 0) || merge;
                     seenLow |= (1UL << 13);
@@ -1595,6 +1627,7 @@ public sealed partial class OuterEnvelope
                     {
                         this.RepStatus.Clear();
                     }
+                    options.ValidateCollectionCount((long)this.RepStatus.Count + count);
                     if (count > 0)
                     {
                         int targetCap = this.RepStatus.Count + (count <= 4096 ? count : 4096);
@@ -1612,9 +1645,9 @@ public sealed partial class OuterEnvelope
                 }
                 case 237UL:
                 {
-                    if (depth + 1 > maxDepth)
+                    if (depth + 1 > options.MaxNestingDepth)
                     {
-                        throw new OmniBufException($"omnibuf: WireArray depth {depth + 1} exceeds maximum {maxDepth}");
+                        throw new OmniBufException($"omnibuf: WireArray depth {depth + 1} exceeds maximum {options.MaxNestingDepth}");
                     }
                     bool alreadySeen = ((seenLow & (1UL << 14)) != 0) || merge;
                     seenLow |= (1UL << 14);
@@ -1627,6 +1660,7 @@ public sealed partial class OuterEnvelope
                     {
                         this.RepBool.Clear();
                     }
+                    options.ValidateCollectionCount((long)this.RepBool.Count + count);
                     if (count > 0)
                     {
                         int targetCap = this.RepBool.Count + (count <= 4096 ? count : 4096);
@@ -1644,9 +1678,9 @@ public sealed partial class OuterEnvelope
                 }
                 case 253UL:
                 {
-                    if (depth + 1 > maxDepth)
+                    if (depth + 1 > options.MaxNestingDepth)
                     {
-                        throw new OmniBufException($"omnibuf: WireArray depth {depth + 1} exceeds maximum {maxDepth}");
+                        throw new OmniBufException($"omnibuf: WireArray depth {depth + 1} exceeds maximum {options.MaxNestingDepth}");
                     }
                     bool alreadySeen = ((seenLow & (1UL << 15)) != 0) || merge;
                     seenLow |= (1UL << 15);
@@ -1659,6 +1693,7 @@ public sealed partial class OuterEnvelope
                     {
                         this.RepSint64.Clear();
                     }
+                    options.ValidateCollectionCount((long)this.RepSint64.Count + count);
                     if (count > 0)
                     {
                         int targetCap = this.RepSint64.Count + (count <= 4096 ? count : 4096);
@@ -1676,9 +1711,9 @@ public sealed partial class OuterEnvelope
                 }
                 case 269UL:
                 {
-                    if (depth + 1 > maxDepth)
+                    if (depth + 1 > options.MaxNestingDepth)
                     {
-                        throw new OmniBufException($"omnibuf: WireArray depth {depth + 1} exceeds maximum {maxDepth}");
+                        throw new OmniBufException($"omnibuf: WireArray depth {depth + 1} exceeds maximum {options.MaxNestingDepth}");
                     }
                     bool alreadySeen = ((seenLow & (1UL << 16)) != 0) || merge;
                     seenLow |= (1UL << 16);
@@ -1691,6 +1726,7 @@ public sealed partial class OuterEnvelope
                     {
                         this.RepDouble.Clear();
                     }
+                    options.ValidateCollectionCount((long)this.RepDouble.Count + count);
                     if (count > 0)
                     {
                         int targetCap = this.RepDouble.Count + (count <= 4096 ? count : 4096);
@@ -1708,9 +1744,9 @@ public sealed partial class OuterEnvelope
                 }
                 case 285UL:
                 {
-                    if (depth + 1 > maxDepth)
+                    if (depth + 1 > options.MaxNestingDepth)
                     {
-                        throw new OmniBufException($"omnibuf: WireArray depth {depth + 1} exceeds maximum {maxDepth}");
+                        throw new OmniBufException($"omnibuf: WireArray depth {depth + 1} exceeds maximum {options.MaxNestingDepth}");
                     }
                     bool alreadySeen = ((seenLow & (1UL << 17)) != 0) || merge;
                     seenLow |= (1UL << 17);
@@ -1723,6 +1759,7 @@ public sealed partial class OuterEnvelope
                     {
                         this.RepBytes.Clear();
                     }
+                    options.ValidateCollectionCount((long)this.RepBytes.Count + count);
                     if (count > 0)
                     {
                         int targetCap = this.RepBytes.Count + (count <= 4096 ? count : 4096);
@@ -1740,9 +1777,9 @@ public sealed partial class OuterEnvelope
                 }
                 case 301UL:
                 {
-                    if (depth + 1 > maxDepth)
+                    if (depth + 1 > options.MaxNestingDepth)
                     {
-                        throw new OmniBufException($"omnibuf: WireArray depth {depth + 1} exceeds maximum {maxDepth}");
+                        throw new OmniBufException($"omnibuf: WireArray depth {depth + 1} exceeds maximum {options.MaxNestingDepth}");
                     }
                     bool alreadySeen = ((seenLow & (1UL << 18)) != 0) || merge;
                     seenLow |= (1UL << 18);
@@ -1755,6 +1792,7 @@ public sealed partial class OuterEnvelope
                     {
                         this.RepI32Wrap.Clear();
                     }
+                    options.ValidateCollectionCount((long)this.RepI32Wrap.Count + count);
                     if (count > 0)
                     {
                         int targetCap = this.RepI32Wrap.Count + (count <= 4096 ? count : 4096);
@@ -1762,7 +1800,7 @@ public sealed partial class OuterEnvelope
                         for (int i = 0; i < count; i++)
                         {
                             ReadOnlySpan<byte> sub = OmniBufDecoder.ReadLenSlice(body, ref p, 0);
-                            this.RepI32Wrap.Add(OmniBufWrappers.DecodeInt32(sub, 0, depth + 2, maxDepth));
+                            this.RepI32Wrap.Add(OmniBufWrappers.DecodeInt32(sub, 0, depth + 2, options.MaxNestingDepth));
                         }
                     }
                     if (p != body.Length)
@@ -1773,9 +1811,9 @@ public sealed partial class OuterEnvelope
                 }
                 case 317UL:
                 {
-                    if (depth + 1 > maxDepth)
+                    if (depth + 1 > options.MaxNestingDepth)
                     {
-                        throw new OmniBufException($"omnibuf: WireArray depth {depth + 1} exceeds maximum {maxDepth}");
+                        throw new OmniBufException($"omnibuf: WireArray depth {depth + 1} exceeds maximum {options.MaxNestingDepth}");
                     }
                     bool alreadySeen = ((seenLow & (1UL << 19)) != 0) || merge;
                     seenLow |= (1UL << 19);
@@ -1788,6 +1826,7 @@ public sealed partial class OuterEnvelope
                     {
                         this.RepStrWrap.Clear();
                     }
+                    options.ValidateCollectionCount((long)this.RepStrWrap.Count + count);
                     if (count > 0)
                     {
                         int targetCap = this.RepStrWrap.Count + (count <= 4096 ? count : 4096);
@@ -1795,7 +1834,7 @@ public sealed partial class OuterEnvelope
                         for (int i = 0; i < count; i++)
                         {
                             ReadOnlySpan<byte> sub = OmniBufDecoder.ReadLenSlice(body, ref p, 0);
-                            this.RepStrWrap.Add(OmniBufWrappers.DecodeString(sub, string.Empty, depth + 2, maxDepth));
+                            this.RepStrWrap.Add(OmniBufWrappers.DecodeString(sub, string.Empty, depth + 2, options.MaxNestingDepth));
                         }
                     }
                     if (p != body.Length)
@@ -1806,9 +1845,9 @@ public sealed partial class OuterEnvelope
                 }
                 case 333UL:
                 {
-                    if (depth + 1 > maxDepth)
+                    if (depth + 1 > options.MaxNestingDepth)
                     {
-                        throw new OmniBufException($"omnibuf: WireArray depth {depth + 1} exceeds maximum {maxDepth}");
+                        throw new OmniBufException($"omnibuf: WireArray depth {depth + 1} exceeds maximum {options.MaxNestingDepth}");
                     }
                     bool alreadySeen = ((seenLow & (1UL << 20)) != 0) || merge;
                     seenLow |= (1UL << 20);
@@ -1818,6 +1857,7 @@ public sealed partial class OuterEnvelope
                         throw new OmniBufException("omnibuf: invalid WireArray header on OuterEnvelope.rep_inner");
                     }
                     int prevCount = this.RepInner.Count;
+                    options.ValidateCollectionCount(alreadySeen ? (long)prevCount + count : count);
                     if (!alreadySeen && prevCount > 0)
                     {
                         for (int i = 0; i < count; i++)
@@ -1825,12 +1865,12 @@ public sealed partial class OuterEnvelope
                             ReadOnlySpan<byte> sub = OmniBufDecoder.ReadLenSlice(body, ref p, 0);
                             if (i < prevCount)
                             {
-                                this.RepInner[i].DecodeOmniBuf(sub, depth + 2, maxDepth, merge: false);
+                                this.RepInner[i].DecodeOmniBuf(sub, depth + 2, in options, merge: false);
                             }
                             else
                             {
                                 var elem = new global::Omnibuf.Conformance.OuterEnvelope.Types.InnerPayload();
-                                elem.DecodeOmniBuf(sub, depth + 2, maxDepth, merge: false);
+                                elem.DecodeOmniBuf(sub, depth + 2, in options, merge: false);
                                 this.RepInner.Add(elem);
                             }
                         }
@@ -1847,7 +1887,7 @@ public sealed partial class OuterEnvelope
                         {
                             ReadOnlySpan<byte> sub = OmniBufDecoder.ReadLenSlice(body, ref p, 0);
                             var elem = new global::Omnibuf.Conformance.OuterEnvelope.Types.InnerPayload();
-                            elem.DecodeOmniBuf(sub, depth + 2, maxDepth, merge: false);
+                            elem.DecodeOmniBuf(sub, depth + 2, in options, merge: false);
                             this.RepInner.Add(elem);
                         }
                     }
@@ -1863,7 +1903,7 @@ public sealed partial class OuterEnvelope
                     seenLow |= (1UL << 21);
                     ReadOnlySpan<byte> sub = OmniBufDecoder.ReadLenSlice(data, ref pos, 0);
                     double prev = alreadySeen && this.WDouble is { } prevVal_21 ? prevVal_21 : 0d;
-                    this.WDouble = OmniBufWrappers.DecodeDouble(sub, prev, depth + 1, maxDepth);
+                    this.WDouble = OmniBufWrappers.DecodeDouble(sub, prev, depth + 1, options.MaxNestingDepth);
                     break;
                 }
                 case 364UL:
@@ -1872,7 +1912,7 @@ public sealed partial class OuterEnvelope
                     seenLow |= (1UL << 22);
                     ReadOnlySpan<byte> sub = OmniBufDecoder.ReadLenSlice(data, ref pos, 0);
                     float prev = alreadySeen && this.WFloat is { } prevVal_22 ? prevVal_22 : 0f;
-                    this.WFloat = OmniBufWrappers.DecodeFloat(sub, prev, depth + 1, maxDepth);
+                    this.WFloat = OmniBufWrappers.DecodeFloat(sub, prev, depth + 1, options.MaxNestingDepth);
                     break;
                 }
                 case 380UL:
@@ -1881,7 +1921,7 @@ public sealed partial class OuterEnvelope
                     seenLow |= (1UL << 23);
                     ReadOnlySpan<byte> sub = OmniBufDecoder.ReadLenSlice(data, ref pos, 0);
                     long prev = alreadySeen && this.WInt64 is { } prevVal_23 ? prevVal_23 : 0L;
-                    this.WInt64 = OmniBufWrappers.DecodeInt64(sub, prev, depth + 1, maxDepth);
+                    this.WInt64 = OmniBufWrappers.DecodeInt64(sub, prev, depth + 1, options.MaxNestingDepth);
                     break;
                 }
                 case 396UL:
@@ -1890,7 +1930,7 @@ public sealed partial class OuterEnvelope
                     seenLow |= (1UL << 24);
                     ReadOnlySpan<byte> sub = OmniBufDecoder.ReadLenSlice(data, ref pos, 0);
                     ulong prev = alreadySeen && this.WUint64 is { } prevVal_24 ? prevVal_24 : 0UL;
-                    this.WUint64 = OmniBufWrappers.DecodeUInt64(sub, prev, depth + 1, maxDepth);
+                    this.WUint64 = OmniBufWrappers.DecodeUInt64(sub, prev, depth + 1, options.MaxNestingDepth);
                     break;
                 }
                 case 412UL:
@@ -1899,7 +1939,7 @@ public sealed partial class OuterEnvelope
                     seenLow |= (1UL << 25);
                     ReadOnlySpan<byte> sub = OmniBufDecoder.ReadLenSlice(data, ref pos, 0);
                     int prev = alreadySeen && this.WInt32 is { } prevVal_25 ? prevVal_25 : 0;
-                    this.WInt32 = OmniBufWrappers.DecodeInt32(sub, prev, depth + 1, maxDepth);
+                    this.WInt32 = OmniBufWrappers.DecodeInt32(sub, prev, depth + 1, options.MaxNestingDepth);
                     break;
                 }
                 case 428UL:
@@ -1908,7 +1948,7 @@ public sealed partial class OuterEnvelope
                     seenLow |= (1UL << 26);
                     ReadOnlySpan<byte> sub = OmniBufDecoder.ReadLenSlice(data, ref pos, 0);
                     uint prev = alreadySeen && this.WUint32 is { } prevVal_26 ? prevVal_26 : 0u;
-                    this.WUint32 = OmniBufWrappers.DecodeUInt32(sub, prev, depth + 1, maxDepth);
+                    this.WUint32 = OmniBufWrappers.DecodeUInt32(sub, prev, depth + 1, options.MaxNestingDepth);
                     break;
                 }
                 case 444UL:
@@ -1917,7 +1957,7 @@ public sealed partial class OuterEnvelope
                     seenLow |= (1UL << 27);
                     ReadOnlySpan<byte> sub = OmniBufDecoder.ReadLenSlice(data, ref pos, 0);
                     bool prev = alreadySeen && this.WBool is { } prevVal_27 ? prevVal_27 : false;
-                    this.WBool = OmniBufWrappers.DecodeBool(sub, prev, depth + 1, maxDepth);
+                    this.WBool = OmniBufWrappers.DecodeBool(sub, prev, depth + 1, options.MaxNestingDepth);
                     break;
                 }
                 case 460UL:
@@ -1926,7 +1966,7 @@ public sealed partial class OuterEnvelope
                     seenLow |= (1UL << 28);
                     ReadOnlySpan<byte> sub = OmniBufDecoder.ReadLenSlice(data, ref pos, 0);
                     string prev = alreadySeen && this.WString is { } prevVal_28 ? prevVal_28 : string.Empty;
-                    this.WString = OmniBufWrappers.DecodeString(sub, prev, depth + 1, maxDepth);
+                    this.WString = OmniBufWrappers.DecodeString(sub, prev, depth + 1, options.MaxNestingDepth);
                     break;
                 }
                 case 476UL:
@@ -1935,7 +1975,7 @@ public sealed partial class OuterEnvelope
                     seenLow |= (1UL << 29);
                     ReadOnlySpan<byte> sub = OmniBufDecoder.ReadLenSlice(data, ref pos, 0);
                     ByteString prev = alreadySeen && this.WBytes is { } prevVal_29 ? prevVal_29 : ByteString.Empty;
-                    this.WBytes = OmniBufWrappers.DecodeBytes(sub, prev, depth + 1, maxDepth);
+                    this.WBytes = OmniBufWrappers.DecodeBytes(sub, prev, depth + 1, options.MaxNestingDepth);
                     break;
                 }
                 case 481UL:
@@ -1969,7 +2009,7 @@ public sealed partial class OuterEnvelope
                         subMsg_34 = new global::Omnibuf.Conformance.OuterEnvelope.Types.InnerPayload();
                         this.OptInner = subMsg_34;
                     }
-                    subMsg_34.DecodeOmniBuf(sub, depth + 1, maxDepth, merge: alreadySeen);
+                    subMsg_34.DecodeOmniBuf(sub, depth + 1, in options, merge: alreadySeen);
                     break;
                 }
                 case 561UL:
@@ -2001,11 +2041,11 @@ public sealed partial class OuterEnvelope
                     {
                         var subMsg_39 = new global::Omnibuf.Conformance.OuterEnvelope.Types.InnerPayload();
                         this.CMsg = subMsg_39;
-                        subMsg_39.DecodeOmniBuf(sub, depth + 1, maxDepth, merge: false);
+                        subMsg_39.DecodeOmniBuf(sub, depth + 1, in options, merge: false);
                     }
                     else
                     {
-                        existing_39.DecodeOmniBuf(sub, depth + 1, maxDepth, merge: alreadySeen);
+                        existing_39.DecodeOmniBuf(sub, depth + 1, in options, merge: alreadySeen);
                     }
                     break;
                 }
@@ -2015,7 +2055,7 @@ public sealed partial class OuterEnvelope
                     seenLow |= (1UL << 40);
                     ReadOnlySpan<byte> sub = OmniBufDecoder.ReadLenSlice(data, ref pos, 0);
                     int prev = alreadySeen && this.ChoiceCase == ChoiceOneofCase.CWrap && this.CWrap is { } prevVal_40 ? prevVal_40 : 0;
-                    this.CWrap = OmniBufWrappers.DecodeInt32(sub, prev, depth + 1, maxDepth);
+                    this.CWrap = OmniBufWrappers.DecodeInt32(sub, prev, depth + 1, options.MaxNestingDepth);
                     break;
                 }
                 case 666UL:
@@ -2069,7 +2109,7 @@ public sealed partial class OuterEnvelope
                         subMsg_50 = new global::Omnibuf.Conformance.OuterEnvelope.Types.InnerPayload();
                         this.SingleInner = subMsg_50;
                     }
-                    subMsg_50.DecodeOmniBuf(sub, depth + 1, maxDepth, merge: alreadySeen);
+                    subMsg_50.DecodeOmniBuf(sub, depth + 1, in options, merge: alreadySeen);
                     break;
                 }
                 case 1008UL:
@@ -2095,7 +2135,7 @@ public sealed partial class OuterEnvelope
                         subMsg_90 = new global::Omnibuf.Conformance.OuterEnvelope.Types.InnerPayload();
                         this.F90Sub = subMsg_90;
                     }
-                    subMsg_90.DecodeOmniBuf(sub, depth + 1, maxDepth, merge: alreadySeen);
+                    subMsg_90.DecodeOmniBuf(sub, depth + 1, in options, merge: alreadySeen);
                     break;
                 }
                 case 2081UL:
@@ -2103,7 +2143,7 @@ public sealed partial class OuterEnvelope
                     this.F130Opt = (int)OmniBufConstants.ZigZagDecode64(OmniBufDecoder.ReadVarint(data, ref pos));
                     break;
                 default:
-                    OmniBufDecoder.SkipUnknownOrField0Tag(data, ref pos, tag, depth, maxDepth);
+                    OmniBufDecoder.SkipUnknownOrField0Tag(data, ref pos, tag, depth, options);
                     break;
             }
         }
@@ -2433,33 +2473,41 @@ public sealed partial class OuterEnvelope
                 encoder.WriteSintFieldTag1(0x63, (int)this.Mode);
             }
 
-            private readonly struct OmniBufFreshDecoder : IOmniBufFreshDecoder<global::Omnibuf.Conformance.OuterEnvelope.Types.InnerPayload>
+            private readonly struct OmniBufFreshDecoder : IOmniBufFreshOptionsDecoder<global::Omnibuf.Conformance.OuterEnvelope.Types.InnerPayload>
             {
                 [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
-                public global::Omnibuf.Conformance.OuterEnvelope.Types.InnerPayload Decode(OmniBufSpanReader rd)
+                public global::Omnibuf.Conformance.OuterEnvelope.Types.InnerPayload Decode(OmniBufSpanReader rd, in UnmarshalOptions options)
                 {
                     var msg = new global::Omnibuf.Conformance.OuterEnvelope.Types.InnerPayload();
-                    msg.DecodeOmniBufFresh(rd, 0, OmniBufConstants.MaxNestingDepth);
+                    msg.DecodeOmniBufFresh(rd, 0, in options);
                     return msg;
                 }
             }
 
-            public static global::Omnibuf.Conformance.OuterEnvelope.Types.InnerPayload ParseOmniBuf(ReadOnlySpan<byte> data)
+            public static global::Omnibuf.Conformance.OuterEnvelope.Types.InnerPayload ParseOmniBuf(ReadOnlySpan<byte> data) =>
+                ParseOmniBuf(data, UnmarshalOptions.Default);
+
+            public static global::Omnibuf.Conformance.OuterEnvelope.Types.InnerPayload ParseOmniBuf(ReadOnlySpan<byte> data, UnmarshalOptions options)
             {
+                options.ValidateMessageLength(data.Length);
                 if (data.IsEmpty)
                 {
                     return new global::Omnibuf.Conformance.OuterEnvelope.Types.InnerPayload();
                 }
-                return OmniBufSpanReader.ParsePinned<global::Omnibuf.Conformance.OuterEnvelope.Types.InnerPayload, OmniBufFreshDecoder>(data);
+                return OmniBufSpanReader.ParsePinned<global::Omnibuf.Conformance.OuterEnvelope.Types.InnerPayload, OmniBufFreshDecoder>(data, in options);
             }
 
-            public void UnmarshalOmniBuf(ReadOnlySpan<byte> data)
+            public void UnmarshalOmniBuf(ReadOnlySpan<byte> data) =>
+                UnmarshalOmniBuf(data, UnmarshalOptions.Default);
+
+            public void UnmarshalOmniBuf(ReadOnlySpan<byte> data, UnmarshalOptions options)
             {
-                DecodeOmniBuf(data, 0, OmniBufConstants.MaxNestingDepth, merge: false);
+                options.ValidateMessageLength(data.Length);
+                DecodeOmniBuf(data, 0, in options, merge: false);
             }
 
             [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
-            internal void DecodeOmniBufFresh(OmniBufSpanReader rd, int depth, int maxDepth)
+            internal void DecodeOmniBufFresh(OmniBufSpanReader rd, int depth, in UnmarshalOptions options)
             {
                 if (rd.MatchTag1(0x21))
                 {
@@ -2474,20 +2522,20 @@ public sealed partial class OuterEnvelope
                     this.Mode = (global::Omnibuf.Conformance.OuterEnvelope.Types.NestedMode)(int)OmniBufConstants.ZigZagDecode64(rd.ReadVarint());
                 }
                 if (rd.IsAtEnd) return;
-                DecodeOmniBufSlow(rd.RemainingSpan(), 0, 0UL, depth, maxDepth, merge: false, isFresh: true);
+                DecodeOmniBufSlow(rd.RemainingSpan(), 0, 0UL, depth, in options, merge: false, isFresh: true);
             }
 
-            internal void DecodeOmniBuf(ReadOnlySpan<byte> data, int depth, int maxDepth, bool merge)
+            internal void DecodeOmniBuf(ReadOnlySpan<byte> data, int depth, in UnmarshalOptions options, bool merge)
             {
-                if (depth > maxDepth)
+                if (depth > options.MaxNestingDepth)
                 {
-                    OmniBufDecoder.ThrowMaxDepthExceeded(depth, maxDepth);
+                    OmniBufDecoder.ThrowMaxDepthExceeded(depth, options.MaxNestingDepth);
                 }
-                DecodeOmniBufSlow(data, 0, 0UL, depth, maxDepth, merge, isFresh: false);
+                DecodeOmniBufSlow(data, 0, 0UL, depth, in options, merge, isFresh: false);
             }
 
             [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
-            private void DecodeOmniBufSlow(ReadOnlySpan<byte> data, int pos, ulong seenLow, int depth, int maxDepth, bool merge, bool isFresh)
+            private void DecodeOmniBufSlow(ReadOnlySpan<byte> data, int pos, ulong seenLow, int depth, in UnmarshalOptions options, bool merge, bool isFresh)
             {
                 while (pos < data.Length)
                 {
@@ -2507,7 +2555,7 @@ public sealed partial class OuterEnvelope
                             this.Mode = (global::Omnibuf.Conformance.OuterEnvelope.Types.NestedMode)(int)OmniBufConstants.ZigZagDecode64(OmniBufDecoder.ReadVarint(data, ref pos));
                             break;
                         default:
-                            OmniBufDecoder.SkipUnknownOrField0Tag(data, ref pos, tag, depth, maxDepth);
+                            OmniBufDecoder.SkipUnknownOrField0Tag(data, ref pos, tag, depth, options);
                             break;
                     }
                 }
@@ -5446,23 +5494,31 @@ public sealed partial class ProtoTreeNode
         encoder.EndMap();
     }
 
-    public static global::Omnibuf.Conformance.ProtoTreeNode ParseOmniBuf(ReadOnlySpan<byte> data)
+    public static global::Omnibuf.Conformance.ProtoTreeNode ParseOmniBuf(ReadOnlySpan<byte> data) =>
+        ParseOmniBuf(data, UnmarshalOptions.Default);
+
+    public static global::Omnibuf.Conformance.ProtoTreeNode ParseOmniBuf(ReadOnlySpan<byte> data, UnmarshalOptions options)
     {
+        options.ValidateMessageLength(data.Length);
         var msg = new global::Omnibuf.Conformance.ProtoTreeNode();
-        msg.DecodeOmniBuf(data, 0, OmniBufConstants.MaxNestingDepth, merge: false);
+        msg.DecodeOmniBuf(data, 0, in options, merge: false);
         return msg;
     }
 
-    public void UnmarshalOmniBuf(ReadOnlySpan<byte> data)
+    public void UnmarshalOmniBuf(ReadOnlySpan<byte> data) =>
+        UnmarshalOmniBuf(data, UnmarshalOptions.Default);
+
+    public void UnmarshalOmniBuf(ReadOnlySpan<byte> data, UnmarshalOptions options)
     {
-        DecodeOmniBuf(data, 0, OmniBufConstants.MaxNestingDepth, merge: false);
+        options.ValidateMessageLength(data.Length);
+        DecodeOmniBuf(data, 0, in options, merge: false);
     }
 
-    internal void DecodeOmniBuf(ReadOnlySpan<byte> data, int depth, int maxDepth, bool merge)
+    internal void DecodeOmniBuf(ReadOnlySpan<byte> data, int depth, in UnmarshalOptions options, bool merge)
     {
-        if (depth > maxDepth)
+        if (depth > options.MaxNestingDepth)
         {
-            OmniBufDecoder.ThrowMaxDepthExceeded(depth, maxDepth);
+            OmniBufDecoder.ThrowMaxDepthExceeded(depth, options.MaxNestingDepth);
         }
         ulong seenLow = 0;
         int pos = 0;
@@ -5490,14 +5546,14 @@ public sealed partial class ProtoTreeNode
                         subMsg_3 = new global::Omnibuf.Conformance.ProtoTreeNode();
                         this.Primary = subMsg_3;
                     }
-                    subMsg_3.DecodeOmniBuf(sub, depth + 1, maxDepth, merge: alreadySeen);
+                    subMsg_3.DecodeOmniBuf(sub, depth + 1, in options, merge: alreadySeen);
                     break;
                 }
                 case 77UL:
                 {
-                    if (depth + 1 > maxDepth)
+                    if (depth + 1 > options.MaxNestingDepth)
                     {
-                        throw new OmniBufException($"omnibuf: WireArray depth {depth + 1} exceeds maximum {maxDepth}");
+                        throw new OmniBufException($"omnibuf: WireArray depth {depth + 1} exceeds maximum {options.MaxNestingDepth}");
                     }
                     bool alreadySeen = ((seenLow & (1UL << 4)) != 0) || merge;
                     seenLow |= (1UL << 4);
@@ -5507,6 +5563,7 @@ public sealed partial class ProtoTreeNode
                         throw new OmniBufException("omnibuf: invalid WireArray header on ProtoTreeNode.children");
                     }
                     int prevCount = this.Children.Count;
+                    options.ValidateCollectionCount(alreadySeen ? (long)prevCount + count : count);
                     if (!alreadySeen && prevCount > 0)
                     {
                         for (int i = 0; i < count; i++)
@@ -5514,12 +5571,12 @@ public sealed partial class ProtoTreeNode
                             ReadOnlySpan<byte> sub = OmniBufDecoder.ReadLenSlice(body, ref p, 0);
                             if (i < prevCount)
                             {
-                                this.Children[i].DecodeOmniBuf(sub, depth + 2, maxDepth, merge: false);
+                                this.Children[i].DecodeOmniBuf(sub, depth + 2, in options, merge: false);
                             }
                             else
                             {
                                 var elem = new global::Omnibuf.Conformance.ProtoTreeNode();
-                                elem.DecodeOmniBuf(sub, depth + 2, maxDepth, merge: false);
+                                elem.DecodeOmniBuf(sub, depth + 2, in options, merge: false);
                                 this.Children.Add(elem);
                             }
                         }
@@ -5536,7 +5593,7 @@ public sealed partial class ProtoTreeNode
                         {
                             ReadOnlySpan<byte> sub = OmniBufDecoder.ReadLenSlice(body, ref p, 0);
                             var elem = new global::Omnibuf.Conformance.ProtoTreeNode();
-                            elem.DecodeOmniBuf(sub, depth + 2, maxDepth, merge: false);
+                            elem.DecodeOmniBuf(sub, depth + 2, in options, merge: false);
                             this.Children.Add(elem);
                         }
                     }
@@ -5548,9 +5605,9 @@ public sealed partial class ProtoTreeNode
                 }
                 case 94UL:
                 {
-                    if (depth + 1 > maxDepth)
+                    if (depth + 1 > options.MaxNestingDepth)
                     {
-                        throw new OmniBufException($"omnibuf: WireMap depth {depth + 1} exceeds maximum {maxDepth}");
+                        throw new OmniBufException($"omnibuf: WireMap depth {depth + 1} exceeds maximum {options.MaxNestingDepth}");
                     }
                     bool alreadySeen = ((seenLow & (1UL << 5)) != 0) || merge;
                     seenLow |= (1UL << 5);
@@ -5563,13 +5620,15 @@ public sealed partial class ProtoTreeNode
                     {
                         this.Branches.Clear();
                     }
+                    options.ValidateCollectionCount(count);
                     for (int i = 0; i < count; i++)
                     {
                         var k = OmniBufDecoder.ReadString(body, ref p);
                         ReadOnlySpan<byte> sub = OmniBufDecoder.ReadLenSlice(body, ref p, 0);
                         var v = new global::Omnibuf.Conformance.ProtoTreeNode();
-                        v.DecodeOmniBuf(sub, depth + 2, maxDepth, merge: false);
+                        v.DecodeOmniBuf(sub, depth + 2, in options, merge: false);
                         this.Branches[k] = v;
+                        options.ValidateCollectionCount(this.Branches.Count);
                     }
                     if (p != body.Length)
                     {
@@ -5578,7 +5637,7 @@ public sealed partial class ProtoTreeNode
                     break;
                 }
                 default:
-                    OmniBufDecoder.SkipUnknownOrField0Tag(data, ref pos, tag, depth, maxDepth);
+                    OmniBufDecoder.SkipUnknownOrField0Tag(data, ref pos, tag, depth, options);
                     break;
             }
         }
@@ -6444,23 +6503,31 @@ public sealed partial class WideMessage
         encoder.EndArray();
     }
 
-    public static global::Omnibuf.Conformance.WideMessage ParseOmniBuf(ReadOnlySpan<byte> data)
+    public static global::Omnibuf.Conformance.WideMessage ParseOmniBuf(ReadOnlySpan<byte> data) =>
+        ParseOmniBuf(data, UnmarshalOptions.Default);
+
+    public static global::Omnibuf.Conformance.WideMessage ParseOmniBuf(ReadOnlySpan<byte> data, UnmarshalOptions options)
     {
+        options.ValidateMessageLength(data.Length);
         var msg = new global::Omnibuf.Conformance.WideMessage();
-        msg.DecodeOmniBuf(data, 0, OmniBufConstants.MaxNestingDepth, merge: false);
+        msg.DecodeOmniBuf(data, 0, in options, merge: false);
         return msg;
     }
 
-    public void UnmarshalOmniBuf(ReadOnlySpan<byte> data)
+    public void UnmarshalOmniBuf(ReadOnlySpan<byte> data) =>
+        UnmarshalOmniBuf(data, UnmarshalOptions.Default);
+
+    public void UnmarshalOmniBuf(ReadOnlySpan<byte> data, UnmarshalOptions options)
     {
-        DecodeOmniBuf(data, 0, OmniBufConstants.MaxNestingDepth, merge: false);
+        options.ValidateMessageLength(data.Length);
+        DecodeOmniBuf(data, 0, in options, merge: false);
     }
 
-    internal void DecodeOmniBuf(ReadOnlySpan<byte> data, int depth, int maxDepth, bool merge)
+    internal void DecodeOmniBuf(ReadOnlySpan<byte> data, int depth, in UnmarshalOptions options, bool merge)
     {
-        if (depth > maxDepth)
+        if (depth > options.MaxNestingDepth)
         {
-            OmniBufDecoder.ThrowMaxDepthExceeded(depth, maxDepth);
+            OmniBufDecoder.ThrowMaxDepthExceeded(depth, options.MaxNestingDepth);
         }
         ulong seenLow = 0;
         HashSet<uint>? seenHigh = null;
@@ -6732,9 +6799,9 @@ public sealed partial class WideMessage
                     break;
                 case 1069UL:
                 {
-                    if (depth + 1 > maxDepth)
+                    if (depth + 1 > options.MaxNestingDepth)
                     {
-                        throw new OmniBufException($"omnibuf: WireArray depth {depth + 1} exceeds maximum {maxDepth}");
+                        throw new OmniBufException($"omnibuf: WireArray depth {depth + 1} exceeds maximum {options.MaxNestingDepth}");
                     }
                     bool alreadySeen = (seenHigh is not null && seenHigh.Contains(66u)) || merge;
                     (seenHigh ??= new HashSet<uint>()).Add(66u);
@@ -6747,6 +6814,7 @@ public sealed partial class WideMessage
                     {
                         this.F66.Clear();
                     }
+                    options.ValidateCollectionCount((long)this.F66.Count + count);
                     if (count > 0)
                     {
                         int targetCap = this.F66.Count + (count <= 4096 ? count : 4096);
@@ -6763,7 +6831,7 @@ public sealed partial class WideMessage
                     break;
                 }
                 default:
-                    OmniBufDecoder.SkipUnknownOrField0Tag(data, ref pos, tag, depth, maxDepth);
+                    OmniBufDecoder.SkipUnknownOrField0Tag(data, ref pos, tag, depth, options);
                     break;
             }
         }

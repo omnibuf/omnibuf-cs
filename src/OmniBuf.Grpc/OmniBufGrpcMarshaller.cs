@@ -90,6 +90,11 @@ public static class OmniBufGrpcMarshaller
     {
         ArgumentNullException.ThrowIfNull(context);
         ReadOnlySequence<byte> sequence = context.PayloadAsReadOnlySequence();
+        if (sequence.Length > options.MaxMessageBytes)
+        {
+            throw new OmniBufException($"omnibuf: message length {sequence.Length} exceeds maximum {options.MaxMessageBytes}");
+        }
+
         if (sequence.IsSingleSegment)
         {
             return OmniBufSerializer.Unmarshal<T>(sequence.FirstSpan, options);

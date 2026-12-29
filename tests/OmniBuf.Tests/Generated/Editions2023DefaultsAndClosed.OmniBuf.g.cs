@@ -172,33 +172,41 @@ public sealed partial class ChildWithDefaults
         }
     }
 
-    private readonly struct OmniBufFreshDecoder : IOmniBufFreshDecoder<global::OmniBuf.Tests.DefaultsAndClosed.ChildWithDefaults>
+    private readonly struct OmniBufFreshDecoder : IOmniBufFreshOptionsDecoder<global::OmniBuf.Tests.DefaultsAndClosed.ChildWithDefaults>
     {
         [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
-        public global::OmniBuf.Tests.DefaultsAndClosed.ChildWithDefaults Decode(OmniBufSpanReader rd)
+        public global::OmniBuf.Tests.DefaultsAndClosed.ChildWithDefaults Decode(OmniBufSpanReader rd, in UnmarshalOptions options)
         {
             var msg = new global::OmniBuf.Tests.DefaultsAndClosed.ChildWithDefaults();
-            msg.DecodeOmniBufFresh(rd, 0, OmniBufConstants.MaxNestingDepth);
+            msg.DecodeOmniBufFresh(rd, 0, in options);
             return msg;
         }
     }
 
-    public static global::OmniBuf.Tests.DefaultsAndClosed.ChildWithDefaults ParseOmniBuf(ReadOnlySpan<byte> data)
+    public static global::OmniBuf.Tests.DefaultsAndClosed.ChildWithDefaults ParseOmniBuf(ReadOnlySpan<byte> data) =>
+        ParseOmniBuf(data, UnmarshalOptions.Default);
+
+    public static global::OmniBuf.Tests.DefaultsAndClosed.ChildWithDefaults ParseOmniBuf(ReadOnlySpan<byte> data, UnmarshalOptions options)
     {
+        options.ValidateMessageLength(data.Length);
         if (data.IsEmpty)
         {
             return new global::OmniBuf.Tests.DefaultsAndClosed.ChildWithDefaults();
         }
-        return OmniBufSpanReader.ParsePinned<global::OmniBuf.Tests.DefaultsAndClosed.ChildWithDefaults, OmniBufFreshDecoder>(data);
+        return OmniBufSpanReader.ParsePinned<global::OmniBuf.Tests.DefaultsAndClosed.ChildWithDefaults, OmniBufFreshDecoder>(data, in options);
     }
 
-    public void UnmarshalOmniBuf(ReadOnlySpan<byte> data)
+    public void UnmarshalOmniBuf(ReadOnlySpan<byte> data) =>
+        UnmarshalOmniBuf(data, UnmarshalOptions.Default);
+
+    public void UnmarshalOmniBuf(ReadOnlySpan<byte> data, UnmarshalOptions options)
     {
-        DecodeOmniBuf(data, 0, OmniBufConstants.MaxNestingDepth, merge: false);
+        options.ValidateMessageLength(data.Length);
+        DecodeOmniBuf(data, 0, in options, merge: false);
     }
 
     [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
-    internal void DecodeOmniBufFresh(OmniBufSpanReader rd, int depth, int maxDepth)
+    internal void DecodeOmniBufFresh(OmniBufSpanReader rd, int depth, in UnmarshalOptions options)
     {
         if (rd.MatchTag1(0x35))
         {
@@ -229,20 +237,20 @@ public sealed partial class ChildWithDefaults
             this.Retries = (int)OmniBufConstants.ZigZagDecode64(rd.ReadVarint());
         }
         if (rd.IsAtEnd) return;
-        DecodeOmniBufSlow(rd.RemainingSpan(), 0, 0UL, depth, maxDepth, merge: false, isFresh: true);
+        DecodeOmniBufSlow(rd.RemainingSpan(), 0, 0UL, depth, in options, merge: false, isFresh: true);
     }
 
-    internal void DecodeOmniBuf(ReadOnlySpan<byte> data, int depth, int maxDepth, bool merge)
+    internal void DecodeOmniBuf(ReadOnlySpan<byte> data, int depth, in UnmarshalOptions options, bool merge)
     {
-        if (depth > maxDepth)
+        if (depth > options.MaxNestingDepth)
         {
-            OmniBufDecoder.ThrowMaxDepthExceeded(depth, maxDepth);
+            OmniBufDecoder.ThrowMaxDepthExceeded(depth, options.MaxNestingDepth);
         }
-        DecodeOmniBufSlow(data, 0, 0UL, depth, maxDepth, merge, isFresh: false);
+        DecodeOmniBufSlow(data, 0, 0UL, depth, in options, merge, isFresh: false);
     }
 
     [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
-    private void DecodeOmniBufSlow(ReadOnlySpan<byte> data, int pos, ulong seenLow, int depth, int maxDepth, bool merge, bool isFresh)
+    private void DecodeOmniBufSlow(ReadOnlySpan<byte> data, int pos, ulong seenLow, int depth, in UnmarshalOptions options, bool merge, bool isFresh)
     {
         while (pos < data.Length)
         {
@@ -278,7 +286,7 @@ public sealed partial class ChildWithDefaults
                     this.Retries = (int)OmniBufConstants.ZigZagDecode64(OmniBufDecoder.ReadVarint(data, ref pos));
                     break;
                 default:
-                    OmniBufDecoder.SkipUnknownOrField0Tag(data, ref pos, tag, depth, maxDepth);
+                    OmniBufDecoder.SkipUnknownOrField0Tag(data, ref pos, tag, depth, options);
                     break;
             }
         }
@@ -1197,23 +1205,31 @@ public sealed partial class DefaultsAndClosedRecord
         }
     }
 
-    public static global::OmniBuf.Tests.DefaultsAndClosed.DefaultsAndClosedRecord ParseOmniBuf(ReadOnlySpan<byte> data)
+    public static global::OmniBuf.Tests.DefaultsAndClosed.DefaultsAndClosedRecord ParseOmniBuf(ReadOnlySpan<byte> data) =>
+        ParseOmniBuf(data, UnmarshalOptions.Default);
+
+    public static global::OmniBuf.Tests.DefaultsAndClosed.DefaultsAndClosedRecord ParseOmniBuf(ReadOnlySpan<byte> data, UnmarshalOptions options)
     {
+        options.ValidateMessageLength(data.Length);
         var msg = new global::OmniBuf.Tests.DefaultsAndClosed.DefaultsAndClosedRecord();
-        msg.DecodeOmniBuf(data, 0, OmniBufConstants.MaxNestingDepth, merge: false);
+        msg.DecodeOmniBuf(data, 0, in options, merge: false);
         return msg;
     }
 
-    public void UnmarshalOmniBuf(ReadOnlySpan<byte> data)
+    public void UnmarshalOmniBuf(ReadOnlySpan<byte> data) =>
+        UnmarshalOmniBuf(data, UnmarshalOptions.Default);
+
+    public void UnmarshalOmniBuf(ReadOnlySpan<byte> data, UnmarshalOptions options)
     {
-        DecodeOmniBuf(data, 0, OmniBufConstants.MaxNestingDepth, merge: false);
+        options.ValidateMessageLength(data.Length);
+        DecodeOmniBuf(data, 0, in options, merge: false);
     }
 
-    internal void DecodeOmniBuf(ReadOnlySpan<byte> data, int depth, int maxDepth, bool merge)
+    internal void DecodeOmniBuf(ReadOnlySpan<byte> data, int depth, in UnmarshalOptions options, bool merge)
     {
-        if (depth > maxDepth)
+        if (depth > options.MaxNestingDepth)
         {
-            OmniBufDecoder.ThrowMaxDepthExceeded(depth, maxDepth);
+            OmniBufDecoder.ThrowMaxDepthExceeded(depth, options.MaxNestingDepth);
         }
         if (!merge)
         {
@@ -1256,9 +1272,9 @@ public sealed partial class DefaultsAndClosedRecord
                     break;
                 case 141UL:
                 {
-                    if (depth + 1 > maxDepth)
+                    if (depth + 1 > options.MaxNestingDepth)
                     {
-                        throw new OmniBufException($"omnibuf: WireArray depth {depth + 1} exceeds maximum {maxDepth}");
+                        throw new OmniBufException($"omnibuf: WireArray depth {depth + 1} exceeds maximum {options.MaxNestingDepth}");
                     }
                     bool alreadySeen = ((seenLow & (1UL << 8)) != 0) || merge;
                     seenLow |= (1UL << 8);
@@ -1271,6 +1287,7 @@ public sealed partial class DefaultsAndClosedRecord
                     {
                         this.RepLocalClosed.Clear();
                     }
+                    options.ValidateCollectionCount((long)this.RepLocalClosed.Count + count);
                     if (count > 0)
                     {
                         int targetCap = this.RepLocalClosed.Count + (count <= 4096 ? count : 4096);
@@ -1288,9 +1305,9 @@ public sealed partial class DefaultsAndClosedRecord
                 }
                 case 157UL:
                 {
-                    if (depth + 1 > maxDepth)
+                    if (depth + 1 > options.MaxNestingDepth)
                     {
-                        throw new OmniBufException($"omnibuf: WireArray depth {depth + 1} exceeds maximum {maxDepth}");
+                        throw new OmniBufException($"omnibuf: WireArray depth {depth + 1} exceeds maximum {options.MaxNestingDepth}");
                     }
                     bool alreadySeen = ((seenLow & (1UL << 9)) != 0) || merge;
                     seenLow |= (1UL << 9);
@@ -1303,6 +1320,7 @@ public sealed partial class DefaultsAndClosedRecord
                     {
                         this.RepImportedClosed.Clear();
                     }
+                    options.ValidateCollectionCount((long)this.RepImportedClosed.Count + count);
                     if (count > 0)
                     {
                         int targetCap = this.RepImportedClosed.Count + (count <= 4096 ? count : 4096);
@@ -1320,9 +1338,9 @@ public sealed partial class DefaultsAndClosedRecord
                 }
                 case 174UL:
                 {
-                    if (depth + 1 > maxDepth)
+                    if (depth + 1 > options.MaxNestingDepth)
                     {
-                        throw new OmniBufException($"omnibuf: WireMap depth {depth + 1} exceeds maximum {maxDepth}");
+                        throw new OmniBufException($"omnibuf: WireMap depth {depth + 1} exceeds maximum {options.MaxNestingDepth}");
                     }
                     bool alreadySeen = ((seenLow & (1UL << 10)) != 0) || merge;
                     seenLow |= (1UL << 10);
@@ -1335,11 +1353,13 @@ public sealed partial class DefaultsAndClosedRecord
                     {
                         this.MapStrClosed.Clear();
                     }
+                    options.ValidateCollectionCount(count);
                     for (int i = 0; i < count; i++)
                     {
                         var k = OmniBufDecoder.ReadString(body, ref p);
                         var v = (global::OmniBuf.Tests.ClosedEnum.ImportedClosedZero)(int)OmniBufConstants.ZigZagDecode64(OmniBufDecoder.ReadVarint(body, ref p));
                         this.MapStrClosed[k] = v;
+                        options.ValidateCollectionCount(this.MapStrClosed.Count);
                     }
                     if (p != body.Length)
                     {
@@ -1349,9 +1369,9 @@ public sealed partial class DefaultsAndClosedRecord
                 }
                 case 190UL:
                 {
-                    if (depth + 1 > maxDepth)
+                    if (depth + 1 > options.MaxNestingDepth)
                     {
-                        throw new OmniBufException($"omnibuf: WireMap depth {depth + 1} exceeds maximum {maxDepth}");
+                        throw new OmniBufException($"omnibuf: WireMap depth {depth + 1} exceeds maximum {options.MaxNestingDepth}");
                     }
                     bool alreadySeen = ((seenLow & (1UL << 11)) != 0) || merge;
                     seenLow |= (1UL << 11);
@@ -1364,11 +1384,13 @@ public sealed partial class DefaultsAndClosedRecord
                     {
                         this.MapI32NestedClosed.Clear();
                     }
+                    options.ValidateCollectionCount(count);
                     for (int i = 0; i < count; i++)
                     {
                         var k = (int)OmniBufConstants.ZigZagDecode64(OmniBufDecoder.ReadVarint(body, ref p));
                         var v = (global::OmniBuf.Tests.DefaultsAndClosed.DefaultsAndClosedRecord.Types.NestedClosedMapVal)(int)OmniBufConstants.ZigZagDecode64(OmniBufDecoder.ReadVarint(body, ref p));
                         this.MapI32NestedClosed[k] = v;
+                        options.ValidateCollectionCount(this.MapI32NestedClosed.Count);
                     }
                     if (p != body.Length)
                     {
@@ -1483,7 +1505,7 @@ public sealed partial class DefaultsAndClosedRecord
                         subMsg_35 = new global::OmniBuf.Tests.DefaultsAndClosed.ChildWithDefaults();
                         this.Child = subMsg_35;
                     }
-                    subMsg_35.DecodeOmniBuf(sub, depth + 1, maxDepth, merge: alreadySeen);
+                    subMsg_35.DecodeOmniBuf(sub, depth + 1, in options, merge: alreadySeen);
                     break;
                 }
                 case 577UL:
@@ -1519,7 +1541,7 @@ public sealed partial class DefaultsAndClosedRecord
                     this.OneofClosedExplicit = (global::OmniBuf.Tests.DefaultsAndClosed.LocalClosedPriority)(int)OmniBufConstants.ZigZagDecode64(OmniBufDecoder.ReadVarint(data, ref pos));
                     break;
                 default:
-                    OmniBufDecoder.SkipUnknownOrField0Tag(data, ref pos, tag, depth, maxDepth);
+                    OmniBufDecoder.SkipUnknownOrField0Tag(data, ref pos, tag, depth, options);
                     break;
             }
         }

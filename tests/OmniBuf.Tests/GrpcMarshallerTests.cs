@@ -48,9 +48,15 @@ public sealed class GrpcMarshallerTests
             _sequence = sequence;
         }
 
+        public bool PayloadAsNewBufferCalled { get; private set; }
+
         public override int PayloadLength => checked((int)_sequence.Length);
 
-        public override byte[] PayloadAsNewBuffer() => _sequence.ToArray();
+        public override byte[] PayloadAsNewBuffer()
+        {
+            PayloadAsNewBufferCalled = true;
+            return _sequence.ToArray();
+        }
 
         public override ReadOnlySequence<byte> PayloadAsReadOnlySequence() => _sequence;
     }
@@ -176,5 +182,28 @@ public sealed class GrpcMarshallerTests
         Assert.Throws<ArgumentNullException>(() => limited.ContextualSerializer(null!, serCtx));
         Assert.Throws<ArgumentNullException>(() => limited.ContextualSerializer(new PingRequest("a", 1UL, true), null!));
         Assert.Throws<ArgumentNullException>(() => limited.ContextualDeserializer(null!));
+    }
+
+    [Fact]
+    public void MultiSegmentOversizedPayload_RejectsBeforeAllocatingNewBuffer()
+    {
+        Marshaller<PingRequest> limited = OmniBufGrpcMarshaller.Create<PingRequest>(
+            MarshalOptions.Default,
+            new UnmarshalOptions(MaxMessageBytes: 8));
+
+        var serCtx = new BufferSerializationContext();
+        limited.ContextualSerializer(new PingRequest("oversized-multi-segment-node-name", 12345UL, true), serCtx);
+        byte[] wire = serCtx.WrittenBytes;
+        int split = wire.Length / 2;
+
+        var first = new ByteSegment(wire.AsMemory(0, split));
+        ByteSegment last = first.Append(wire.AsMemory(split));
+        var multiSegment = new ReadOnlySequence<byte>(first, 0, last, last.Memory.Length);
+        Assert.False(multiSegment.IsSingleSegment);
+        Assert.True(multiSegment.Length > 8);
+
+        var deserCtx = new SequenceDeserializationContext(multiSegment);
+        Assert.Throws<OmniBufException>(() => limited.ContextualDeserializer(deserCtx));
+        Assert.False(deserCtx.PayloadAsNewBufferCalled);
     }
 }
