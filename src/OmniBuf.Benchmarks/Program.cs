@@ -1,8 +1,12 @@
 using System.Diagnostics;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
+using System.Text.Encodings.Web;
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using Avro.Generic;
+using Avro.IO;
+using Google.FlatBuffers;
 using Google.Protobuf;
 using MessagePack;
 using Omnibuf.Bench;
@@ -19,18 +23,31 @@ public static class Program
 
     public static int Main(string[] args)
     {
+        bool smokeMode = args.Contains("--smoke");
         string outPath = ResolveOutputPath(args);
 
         PeerUpdate protoPeer = CreateSampleProtoPeerUpdate();
         AnnotatedPeerUpdate annotatedPeer = CreateSampleAnnotatedPeerUpdate();
         MpPeerUpdate mpPeer = CreateSampleMessagePackPeerUpdate();
         JsonPeerUpdate jsonPeer = CreateSampleJsonPeerUpdate();
+        FlatPeerUpdate flatPeer = CreateSampleFlatPeerUpdate();
+        CapnpPeerUpdate capnpPeer = CreateSampleCapnpPeerUpdate();
+        GenericRecord avroPeer = CompetitorCodecs.CreateAvroRecord();
+
+        var fbBuilder = new FlatBufferBuilder(1024);
+        var avroWriter = new GenericDatumWriter<GenericRecord>(CompetitorCodecs.PeerAvroSchema);
+        var avroReader = new GenericDatumReader<GenericRecord>(CompetitorCodecs.PeerAvroSchema, CompetitorCodecs.PeerAvroSchema);
+        using var avroEncodeBuf = new MemoryStream(512);
+        var avroEncoder = new BinaryEncoder(avroEncodeBuf);
 
         byte[] omnibufWire = protoPeer.MarshalOmniBuf();
         byte[] annotatedWire = OmniBufSerializer.Marshal(annotatedPeer);
         byte[] protobufWire = protoPeer.ToByteArray();
         byte[] msgpackWire = MessagePackSerializer.Serialize(mpPeer);
         byte[] jsonWire = JsonSerializer.SerializeToUtf8Bytes(jsonPeer, WorkloadJsonContext.Default.JsonPeerUpdate);
+        byte[] flatWire = CompetitorCodecs.EncodeFlatBuffers(fbBuilder, flatPeer);
+        byte[] capnpWire = CompetitorCodecs.EncodeCapnp(capnpPeer, defaultSegmentWords: 72);
+        byte[] avroWire = CompetitorCodecs.EncodeAvro(avroEncodeBuf, avroEncoder, avroWriter, avroPeer);
 
         if (omnibufWire.Length != 366)
         {
@@ -47,7 +64,36 @@ public static class Program
             throw new InvalidOperationException($"Expected Google.Protobuf wire size 341B, got {protobufWire.Length}B");
         }
 
-        VerifyRoundTripsAndChecksums(omnibufWire, protobufWire, msgpackWire, jsonWire);
+        if (flatWire.Length != 600)
+        {
+            throw new InvalidOperationException($"Expected FlatBuffers wire size 600B, got {flatWire.Length}B");
+        }
+
+        if (capnpWire.Length != 560)
+        {
+            throw new InvalidOperationException($"Expected Cap'n Proto wire size 560B, got {capnpWire.Length}B");
+        }
+
+        // Apache.Avro BinaryEncoder writes positive array block counts without optional
+        // block byte-size prefixes (309B, matching omnibuf-es avsc; hamba/avro writes 313B).
+        if (avroWire.Length != 309)
+        {
+            throw new InvalidOperationException($"Expected Avro wire size 309B, got {avroWire.Length}B");
+        }
+
+        VerifyRoundTripsAndChecksums(
+            omnibufWire,
+            protobufWire,
+            msgpackWire,
+            jsonWire,
+            flatWire,
+            capnpWire,
+            avroWire,
+            fbBuilder,
+            avroEncodeBuf,
+            avroEncoder,
+            avroWriter,
+            avroReader);
 
         // Stress Category 5 inputs: >16 KiB nested sub-message and array element shifts.
         string largeDc = new('d', 20_480);
@@ -56,40 +102,93 @@ public static class Program
         AnnotatedPeerUpdate shiftAnnotatedPeer = CreateLargeNestedAnnotatedPeer(largeDc, largeNeighborRouter);
         MpPeerUpdate shiftMpPeer = CreateLargeNestedMpPeer(largeDc, largeNeighborRouter);
         JsonPeerUpdate shiftJsonPeer = CreateLargeNestedJsonPeer(largeDc, largeNeighborRouter);
+        FlatPeerUpdate shiftFlatPeer = CreateLargeNestedFlatPeer(largeDc, largeNeighborRouter);
+        CapnpPeerUpdate shiftCapnpPeer = CreateLargeNestedCapnpPeer(largeDc, largeNeighborRouter);
+        GenericRecord shiftAvroPeer = CompetitorCodecs.CreateAvroRecord(dcOverride: largeDc, firstNeighborRouterOverride: largeNeighborRouter);
+
+        var largeFbBuilder = new FlatBufferBuilder(65_536);
+        using var largeAvroBuf = new MemoryStream(40_960);
+        var largeAvroEncoder = new BinaryEncoder(largeAvroBuf);
 
         byte[] shiftOmnibufWire = shiftProtoPeer.MarshalOmniBuf();
         byte[] shiftAnnotatedWire = OmniBufSerializer.Marshal(shiftAnnotatedPeer);
         byte[] shiftProtobufWire = shiftProtoPeer.ToByteArray();
         byte[] shiftMsgpackWire = MessagePackSerializer.Serialize(shiftMpPeer);
         byte[] shiftJsonWire = JsonSerializer.SerializeToUtf8Bytes(shiftJsonPeer, WorkloadJsonContext.Default.JsonPeerUpdate);
+        byte[] shiftFlatWire = CompetitorCodecs.EncodeFlatBuffers(largeFbBuilder, shiftFlatPeer);
+        byte[] shiftCapnpWire = CompetitorCodecs.EncodeCapnp(shiftCapnpPeer, defaultSegmentWords: 5000);
+        byte[] shiftAvroWire = CompetitorCodecs.EncodeAvro(largeAvroBuf, largeAvroEncoder, avroWriter, shiftAvroPeer);
 
         if (!shiftAnnotatedWire.AsSpan().SequenceEqual(shiftOmnibufWire))
         {
             throw new InvalidOperationException("Large nested AnnotatedPeerUpdate wire bytes diverged from generated PeerUpdate");
         }
 
-        VerifyRoundTripsAndChecksums(shiftOmnibufWire, shiftProtobufWire, shiftMsgpackWire, shiftJsonWire);
+        VerifyRoundTripsAndChecksums(
+            shiftOmnibufWire,
+            shiftProtobufWire,
+            shiftMsgpackWire,
+            shiftJsonWire,
+            shiftFlatWire,
+            shiftCapnpWire,
+            shiftAvroWire,
+            largeFbBuilder,
+            largeAvroBuf,
+            largeAvroEncoder,
+            avroWriter,
+            avroReader);
 
         // Stress Category 6 inputs: 32 trailing neighbors after location, growing location.datacenter > 16 KiB.
         string grownDc = new('g', 20_480);
         PeerUpdate growBaseProto = Create32NeighborProtoPeer();
         MpPeerUpdate growBaseMp = Create32NeighborMpPeer();
         JsonPeerUpdate growBaseJson = Create32NeighborJsonPeer();
+        FlatPeerUpdate growBaseFlat = Create32NeighborFlatPeer();
+        CapnpPeerUpdate growBaseCapnp = Create32NeighborCapnpPeer();
+        GenericRecord growBaseAvro = CompetitorCodecs.CreateAvroRecord(neighborRepeat: 8);
+
+        var growFbBuilder = new FlatBufferBuilder(32_768);
+        using var growAvroBuf = new MemoryStream(32_768);
+        var growAvroEncoder = new BinaryEncoder(growAvroBuf);
 
         byte[] growOmnibufWire = growBaseProto.MarshalOmniBuf();
         byte[] growProtobufWire = growBaseProto.ToByteArray();
         byte[] growMsgpackWire = MessagePackSerializer.Serialize(growBaseMp);
         byte[] growJsonWire = JsonSerializer.SerializeToUtf8Bytes(growBaseJson, WorkloadJsonContext.Default.JsonPeerUpdate);
+        byte[] growFlatWire = CompetitorCodecs.EncodeFlatBuffers(growFbBuilder, growBaseFlat);
+        byte[] growCapnpWire = CompetitorCodecs.EncodeCapnp(growBaseCapnp, defaultSegmentWords: 512);
+        byte[] growAvroWire = CompetitorCodecs.EncodeAvro(growAvroBuf, growAvroEncoder, avroWriter, growBaseAvro);
 
-        VerifyEmbeddedGrowthParity(growOmnibufWire, growProtobufWire, growMsgpackWire, growJsonWire, grownDc);
+        VerifyEmbeddedGrowthParity(
+            growOmnibufWire,
+            growProtobufWire,
+            growMsgpackWire,
+            growJsonWire,
+            growFlatWire,
+            growCapnpWire,
+            growAvroWire,
+            grownDc,
+            growFbBuilder,
+            growAvroBuf,
+            growAvroEncoder,
+            avroWriter,
+            avroReader);
+
+        using var avroDecodeMs = new MemoryStream(avroWire, 0, avroWire.Length, writable: false);
+        var avroDecodeDec = new BinaryDecoder(avroDecodeMs);
+        using var avroLookupMs = new MemoryStream(avroWire, 0, avroWire.Length, writable: false);
+        var avroLookupDec = new BinaryDecoder(avroLookupMs);
+        using var avroGrowDecodeMs = new MemoryStream(growAvroWire, 0, growAvroWire.Length, writable: false);
+        var avroGrowDecodeDec = new BinaryDecoder(avroGrowDecodeMs);
 
         string runtimeDesc = $".NET {Environment.Version}";
         string platform = GetNormalizedPlatform();
         string arch = RuntimeInformation.ProcessArchitecture.ToString().ToLowerInvariant();
         string cpu = DetectCpuModel();
 
-        Console.WriteLine($"OmniBuf C# Benchmark Suite ({runtimeDesc}, {platform}/{arch}, {cpu})");
-        Console.WriteLine($"Wire sizes: OmniBuf={omnibufWire.Length}B, Google.Protobuf={protobufWire.Length}B, MessagePack={msgpackWire.Length}B, JSON={jsonWire.Length}B");
+        Console.WriteLine($"OmniBuf C# Benchmark Suite{(smokeMode ? " [SMOKE]" : string.Empty)} ({runtimeDesc}, {platform}/{arch}, {cpu})");
+        Console.WriteLine(
+            $"Wire sizes: OmniBuf={omnibufWire.Length}B, Google.Protobuf={protobufWire.Length}B, FlatBuffers={flatWire.Length}B, Cap'n Proto={capnpWire.Length}B, Avro={avroWire.Length}B, MessagePack={msgpackWire.Length}B, JSON={jsonWire.Length}B");
         Console.WriteLine();
 
         var encodeCategory = new BenchCategory
@@ -97,39 +196,59 @@ public static class Program
             Id = "encode",
             Title = "Full Message Encode Speed",
             Unit = "ns",
-            Results = MeasureCategory(new[]
-            {
-                new ContenderSpec(
-                    "OmniBuf (Generated)",
-                    WireBytes: omnibufWire.Length,
-                    Highlight: true,
-                    Baseline: true,
-                    Action: () => ConsumeBytes(protoPeer.MarshalOmniBuf())),
-                new ContenderSpec(
-                    "OmniBuf ([OmniBufField])",
-                    WireBytes: annotatedWire.Length,
-                    Highlight: true,
-                    Baseline: false,
-                    Action: () => ConsumeBytes(OmniBufSerializer.Marshal(annotatedPeer))),
-                new ContenderSpec(
-                    "Google.Protobuf",
-                    WireBytes: protobufWire.Length,
-                    Highlight: false,
-                    Baseline: false,
-                    Action: () => ConsumeBytes(protoPeer.ToByteArray())),
-                new ContenderSpec(
-                    "MessagePack-CSharp",
-                    WireBytes: msgpackWire.Length,
-                    Highlight: false,
-                    Baseline: false,
-                    Action: () => ConsumeBytes(MessagePackSerializer.Serialize(mpPeer))),
-                new ContenderSpec(
-                    "System.Text.Json",
-                    WireBytes: jsonWire.Length,
-                    Highlight: false,
-                    Baseline: false,
-                    Action: () => ConsumeBytes(JsonSerializer.SerializeToUtf8Bytes(jsonPeer, WorkloadJsonContext.Default.JsonPeerUpdate))),
-            }),
+            Results = MeasureCategory(
+                new[]
+                {
+                    new ContenderSpec(
+                        "OmniBuf (Generated)",
+                        WireBytes: omnibufWire.Length,
+                        Highlight: true,
+                        Baseline: true,
+                        Action: () => ConsumeBytes(protoPeer.MarshalOmniBuf())),
+                    new ContenderSpec(
+                        "OmniBuf ([OmniBufField])",
+                        WireBytes: annotatedWire.Length,
+                        Highlight: true,
+                        Baseline: false,
+                        Action: () => ConsumeBytes(OmniBufSerializer.Marshal(annotatedPeer))),
+                    new ContenderSpec(
+                        "Google.Protobuf",
+                        WireBytes: protobufWire.Length,
+                        Highlight: false,
+                        Baseline: false,
+                        Action: () => ConsumeBytes(protoPeer.ToByteArray())),
+                    new ContenderSpec(
+                        "FlatBuffers",
+                        WireBytes: flatWire.Length,
+                        Highlight: false,
+                        Baseline: false,
+                        Action: () => ConsumeBytes(CompetitorCodecs.EncodeFlatBuffers(fbBuilder, flatPeer))),
+                    new ContenderSpec(
+                        "Cap'n Proto",
+                        WireBytes: capnpWire.Length,
+                        Highlight: false,
+                        Baseline: false,
+                        Action: () => ConsumeBytes(CompetitorCodecs.EncodeCapnp(capnpPeer, defaultSegmentWords: 72))),
+                    new ContenderSpec(
+                        "Avro (Raw Binary)",
+                        WireBytes: avroWire.Length,
+                        Highlight: false,
+                        Baseline: false,
+                        Action: () => ConsumeBytes(CompetitorCodecs.EncodeAvro(avroEncodeBuf, avroEncoder, avroWriter, avroPeer))),
+                    new ContenderSpec(
+                        "MessagePack-CSharp",
+                        WireBytes: msgpackWire.Length,
+                        Highlight: false,
+                        Baseline: false,
+                        Action: () => ConsumeBytes(MessagePackSerializer.Serialize(mpPeer))),
+                    new ContenderSpec(
+                        "System.Text.Json",
+                        WireBytes: jsonWire.Length,
+                        Highlight: false,
+                        Baseline: false,
+                        Action: () => ConsumeBytes(JsonSerializer.SerializeToUtf8Bytes(jsonPeer, WorkloadJsonContext.Default.JsonPeerUpdate))),
+                },
+                smokeMode),
         };
         PrintCategory(encodeCategory);
 
@@ -138,39 +257,59 @@ public static class Program
             Id = "decode",
             Title = "Full Message Decode Speed",
             Unit = "ns",
-            Results = MeasureCategory(new[]
-            {
-                new ContenderSpec(
-                    "OmniBuf (Generated)",
-                    WireBytes: null,
-                    Highlight: true,
-                    Baseline: true,
-                    Action: () => ConsumeChecksum(ChecksumProtoPeer(PeerUpdate.ParseOmniBuf(omnibufWire)))),
-                new ContenderSpec(
-                    "OmniBuf ([OmniBufField])",
-                    WireBytes: null,
-                    Highlight: true,
-                    Baseline: false,
-                    Action: () => ConsumeChecksum(ChecksumAnnotatedPeer(OmniBufSerializer.Unmarshal<AnnotatedPeerUpdate>(omnibufWire)))),
-                new ContenderSpec(
-                    "Google.Protobuf",
-                    WireBytes: null,
-                    Highlight: false,
-                    Baseline: false,
-                    Action: () => ConsumeChecksum(ChecksumProtoPeer(PeerUpdate.Parser.ParseFrom(protobufWire)))),
-                new ContenderSpec(
-                    "MessagePack-CSharp",
-                    WireBytes: null,
-                    Highlight: false,
-                    Baseline: false,
-                    Action: () => ConsumeChecksum(ChecksumMpPeer(MessagePackSerializer.Deserialize<MpPeerUpdate>(msgpackWire)))),
-                new ContenderSpec(
-                    "System.Text.Json",
-                    WireBytes: null,
-                    Highlight: false,
-                    Baseline: false,
-                    Action: () => ConsumeChecksum(ChecksumJsonPeer(JsonSerializer.Deserialize(jsonWire, WorkloadJsonContext.Default.JsonPeerUpdate)!))),
-            }),
+            Results = MeasureCategory(
+                new[]
+                {
+                    new ContenderSpec(
+                        "OmniBuf (Generated)",
+                        WireBytes: null,
+                        Highlight: true,
+                        Baseline: true,
+                        Action: () => ConsumeChecksum(ChecksumProtoPeer(PeerUpdate.ParseOmniBuf(omnibufWire)))),
+                    new ContenderSpec(
+                        "OmniBuf ([OmniBufField])",
+                        WireBytes: null,
+                        Highlight: true,
+                        Baseline: false,
+                        Action: () => ConsumeChecksum(ChecksumAnnotatedPeer(OmniBufSerializer.Unmarshal<AnnotatedPeerUpdate>(omnibufWire)))),
+                    new ContenderSpec(
+                        "Google.Protobuf",
+                        WireBytes: null,
+                        Highlight: false,
+                        Baseline: false,
+                        Action: () => ConsumeChecksum(ChecksumProtoPeer(PeerUpdate.Parser.ParseFrom(protobufWire)))),
+                    new ContenderSpec(
+                        "FlatBuffers",
+                        WireBytes: null,
+                        Highlight: false,
+                        Baseline: false,
+                        Action: () => ConsumeChecksum(ChecksumFlatPeer(CompetitorCodecs.DecodeFlatBuffers(flatWire)))),
+                    new ContenderSpec(
+                        "Cap'n Proto",
+                        WireBytes: null,
+                        Highlight: false,
+                        Baseline: false,
+                        Action: () => ConsumeChecksum(ChecksumCapnpPeer(CompetitorCodecs.DecodeCapnp(capnpWire)))),
+                    new ContenderSpec(
+                        "Avro (Raw Binary)",
+                        WireBytes: null,
+                        Highlight: false,
+                        Baseline: false,
+                        Action: () => ConsumeChecksum(ChecksumAvroRecord(CompetitorCodecs.DecodeAvro(avroReader, avroDecodeMs, avroDecodeDec)))),
+                    new ContenderSpec(
+                        "MessagePack-CSharp",
+                        WireBytes: null,
+                        Highlight: false,
+                        Baseline: false,
+                        Action: () => ConsumeChecksum(ChecksumMpPeer(MessagePackSerializer.Deserialize<MpPeerUpdate>(msgpackWire)))),
+                    new ContenderSpec(
+                        "System.Text.Json",
+                        WireBytes: null,
+                        Highlight: false,
+                        Baseline: false,
+                        Action: () => ConsumeChecksum(ChecksumJsonPeer(JsonSerializer.Deserialize(jsonWire, WorkloadJsonContext.Default.JsonPeerUpdate)!))),
+                },
+                smokeMode),
         };
         PrintCategory(decodeCategory);
 
@@ -179,33 +318,53 @@ public static class Program
             Id = "lookup_city",
             Title = "Read a Single Nested Field",
             Unit = "ns",
-            Results = MeasureCategory(new[]
-            {
-                new ContenderSpec(
-                    "OmniBuf (Generated)",
-                    WireBytes: null,
-                    Highlight: true,
-                    Baseline: true,
-                    Action: () => ConsumeString(new OpaquePeerUpdate(omnibufWire).GetLocationCity())),
-                new ContenderSpec(
-                    "Google.Protobuf",
-                    WireBytes: null,
-                    Highlight: false,
-                    Baseline: false,
-                    Action: () => ConsumeString(PeerUpdate.Parser.ParseFrom(protobufWire).Location.City)),
-                new ContenderSpec(
-                    "MessagePack-CSharp",
-                    WireBytes: null,
-                    Highlight: false,
-                    Baseline: false,
-                    Action: () => ConsumeString(MessagePackSerializer.Deserialize<MpPeerUpdate>(msgpackWire).Location!.City)),
-                new ContenderSpec(
-                    "System.Text.Json",
-                    WireBytes: null,
-                    Highlight: false,
-                    Baseline: false,
-                    Action: () => ConsumeString(JsonSerializer.Deserialize(jsonWire, WorkloadJsonContext.Default.JsonPeerUpdate)!.Location!.City)),
-            }),
+            Results = MeasureCategory(
+                new[]
+                {
+                    new ContenderSpec(
+                        "OmniBuf (Generated)",
+                        WireBytes: null,
+                        Highlight: true,
+                        Baseline: true,
+                        Action: () => ConsumeString(new OpaquePeerUpdate(omnibufWire).GetLocationCity())),
+                    new ContenderSpec(
+                        "FlatBuffers",
+                        WireBytes: null,
+                        Highlight: false,
+                        Baseline: false,
+                        Action: () => ConsumeString(CompetitorCodecs.LookupFlatBuffersCity(flatWire))),
+                    new ContenderSpec(
+                        "Cap'n Proto",
+                        WireBytes: null,
+                        Highlight: false,
+                        Baseline: false,
+                        Action: () => ConsumeString(CompetitorCodecs.LookupCapnpCity(capnpWire))),
+                    new ContenderSpec(
+                        "Avro (Raw Binary)",
+                        WireBytes: null,
+                        Highlight: false,
+                        Baseline: false,
+                        Action: () => ConsumeString(CompetitorCodecs.LookupAvroCity(avroLookupMs, avroLookupDec))),
+                    new ContenderSpec(
+                        "Google.Protobuf",
+                        WireBytes: null,
+                        Highlight: false,
+                        Baseline: false,
+                        Action: () => ConsumeString(PeerUpdate.Parser.ParseFrom(protobufWire).Location.City)),
+                    new ContenderSpec(
+                        "MessagePack-CSharp",
+                        WireBytes: null,
+                        Highlight: false,
+                        Baseline: false,
+                        Action: () => ConsumeString(MessagePackSerializer.Deserialize<MpPeerUpdate>(msgpackWire).Location!.City)),
+                    new ContenderSpec(
+                        "System.Text.Json",
+                        WireBytes: null,
+                        Highlight: false,
+                        Baseline: false,
+                        Action: () => ConsumeString(JsonSerializer.Deserialize(jsonWire, WorkloadJsonContext.Default.JsonPeerUpdate)!.Location!.City)),
+                },
+                smokeMode),
         };
         PrintCategory(lookupCategory);
 
@@ -214,69 +373,117 @@ public static class Program
             Id = "mutate_sequence",
             Title = "Selective Single-Field Mutation",
             Unit = "ns",
-            Results = MeasureCategory(new[]
-            {
-                new ContenderSpec(
-                    "OmniBuf (Generated)",
-                    WireBytes: null,
-                    Highlight: true,
-                    Baseline: true,
-                    Action: () =>
-                    {
-                        var op = new OpaquePeerUpdate(omnibufWire);
-                        if (op.GetLocationCity() == "Frankfurt")
+            Results = MeasureCategory(
+                new[]
+                {
+                    new ContenderSpec(
+                        "OmniBuf (Generated)",
+                        WireBytes: null,
+                        Highlight: true,
+                        Baseline: true,
+                        Action: () =>
                         {
-                            op.Sequence = op.Sequence + 1UL;
-                        }
+                            var op = new OpaquePeerUpdate(omnibufWire);
+                            if (op.GetLocationCity() == "Frankfurt")
+                            {
+                                op.Sequence = op.Sequence + 1UL;
+                            }
 
-                        ConsumeBytes(op.MarshalOmniBuf());
-                    }),
-                new ContenderSpec(
-                    "Google.Protobuf",
-                    WireBytes: null,
-                    Highlight: false,
-                    Baseline: false,
-                    Action: () =>
-                    {
-                        PeerUpdate m = PeerUpdate.Parser.ParseFrom(protobufWire);
-                        if (m.Location.City == "Frankfurt")
+                            ConsumeBytes(op.MarshalOmniBuf());
+                        }),
+                    new ContenderSpec(
+                        "FlatBuffers",
+                        WireBytes: null,
+                        Highlight: false,
+                        Baseline: false,
+                        Action: () =>
                         {
-                            m.Sequence = m.Sequence + 1UL;
-                        }
+                            FlatPeerUpdate m = CompetitorCodecs.DecodeFlatBuffers(flatWire);
+                            if (m.Location!.City == "Frankfurt")
+                            {
+                                m.Sequence = m.Sequence + 1UL;
+                            }
 
-                        ConsumeBytes(m.ToByteArray());
-                    }),
-                new ContenderSpec(
-                    "MessagePack-CSharp",
-                    WireBytes: null,
-                    Highlight: false,
-                    Baseline: false,
-                    Action: () =>
-                    {
-                        MpPeerUpdate m = MessagePackSerializer.Deserialize<MpPeerUpdate>(msgpackWire);
-                        if (m.Location!.City == "Frankfurt")
+                            ConsumeBytes(CompetitorCodecs.EncodeFlatBuffers(fbBuilder, m));
+                        }),
+                    new ContenderSpec(
+                        "Cap'n Proto",
+                        WireBytes: null,
+                        Highlight: false,
+                        Baseline: false,
+                        Action: () =>
                         {
-                            m.Sequence = m.Sequence + 1UL;
-                        }
+                            CapnpPeerUpdate m = CompetitorCodecs.DecodeCapnp(capnpWire);
+                            if (m.Location!.City == "Frankfurt")
+                            {
+                                m.Sequence = m.Sequence + 1UL;
+                            }
 
-                        ConsumeBytes(MessagePackSerializer.Serialize(m));
-                    }),
-                new ContenderSpec(
-                    "System.Text.Json",
-                    WireBytes: null,
-                    Highlight: false,
-                    Baseline: false,
-                    Action: () =>
-                    {
-                        JsonPeerUpdate m = JsonSerializer.Deserialize(jsonWire, WorkloadJsonContext.Default.JsonPeerUpdate)!;
-                        if (m.Location!.City == "Frankfurt")
+                            ConsumeBytes(CompetitorCodecs.EncodeCapnp(m, defaultSegmentWords: 72));
+                        }),
+                    new ContenderSpec(
+                        "Avro (Raw Binary)",
+                        WireBytes: null,
+                        Highlight: false,
+                        Baseline: false,
+                        Action: () =>
                         {
-                            m.Sequence = m.Sequence + 1UL;
-                        }
+                            GenericRecord m = CompetitorCodecs.DecodeAvro(avroReader, avroDecodeMs, avroDecodeDec);
+                            var loc = (GenericRecord)m.GetValue(8);
+                            if ((string)loc.GetValue(2) == "Frankfurt")
+                            {
+                                m.Add(10, (long)m.GetValue(10) + 1L);
+                            }
 
-                        ConsumeBytes(JsonSerializer.SerializeToUtf8Bytes(m, WorkloadJsonContext.Default.JsonPeerUpdate));
-                    }),
-            }),
+                            ConsumeBytes(CompetitorCodecs.EncodeAvro(avroEncodeBuf, avroEncoder, avroWriter, m));
+                        }),
+                    new ContenderSpec(
+                        "Google.Protobuf",
+                        WireBytes: null,
+                        Highlight: false,
+                        Baseline: false,
+                        Action: () =>
+                        {
+                            PeerUpdate m = PeerUpdate.Parser.ParseFrom(protobufWire);
+                            if (m.Location.City == "Frankfurt")
+                            {
+                                m.Sequence = m.Sequence + 1UL;
+                            }
+
+                            ConsumeBytes(m.ToByteArray());
+                        }),
+                    new ContenderSpec(
+                        "MessagePack-CSharp",
+                        WireBytes: null,
+                        Highlight: false,
+                        Baseline: false,
+                        Action: () =>
+                        {
+                            MpPeerUpdate m = MessagePackSerializer.Deserialize<MpPeerUpdate>(msgpackWire);
+                            if (m.Location!.City == "Frankfurt")
+                            {
+                                m.Sequence = m.Sequence + 1UL;
+                            }
+
+                            ConsumeBytes(MessagePackSerializer.Serialize(m));
+                        }),
+                    new ContenderSpec(
+                        "System.Text.Json",
+                        WireBytes: null,
+                        Highlight: false,
+                        Baseline: false,
+                        Action: () =>
+                        {
+                            JsonPeerUpdate m = JsonSerializer.Deserialize(jsonWire, WorkloadJsonContext.Default.JsonPeerUpdate)!;
+                            if (m.Location!.City == "Frankfurt")
+                            {
+                                m.Sequence = m.Sequence + 1UL;
+                            }
+
+                            ConsumeBytes(JsonSerializer.SerializeToUtf8Bytes(m, WorkloadJsonContext.Default.JsonPeerUpdate));
+                        }),
+                },
+                smokeMode),
         };
         PrintCategory(mutateCategory);
 
@@ -285,39 +492,59 @@ public static class Program
             Id = "encode_nested_shift",
             Title = "Large Embedded Message Encode",
             Unit = "ns",
-            Results = MeasureCategory(new[]
-            {
-                new ContenderSpec(
-                    "OmniBuf (Generated)",
-                    WireBytes: shiftOmnibufWire.Length,
-                    Highlight: true,
-                    Baseline: true,
-                    Action: () => ConsumeBytes(shiftProtoPeer.MarshalOmniBuf())),
-                new ContenderSpec(
-                    "OmniBuf ([OmniBufField])",
-                    WireBytes: shiftAnnotatedWire.Length,
-                    Highlight: true,
-                    Baseline: false,
-                    Action: () => ConsumeBytes(OmniBufSerializer.Marshal(shiftAnnotatedPeer))),
-                new ContenderSpec(
-                    "Google.Protobuf",
-                    WireBytes: shiftProtobufWire.Length,
-                    Highlight: false,
-                    Baseline: false,
-                    Action: () => ConsumeBytes(shiftProtoPeer.ToByteArray())),
-                new ContenderSpec(
-                    "MessagePack-CSharp",
-                    WireBytes: shiftMsgpackWire.Length,
-                    Highlight: false,
-                    Baseline: false,
-                    Action: () => ConsumeBytes(MessagePackSerializer.Serialize(shiftMpPeer))),
-                new ContenderSpec(
-                    "System.Text.Json",
-                    WireBytes: shiftJsonWire.Length,
-                    Highlight: false,
-                    Baseline: false,
-                    Action: () => ConsumeBytes(JsonSerializer.SerializeToUtf8Bytes(shiftJsonPeer, WorkloadJsonContext.Default.JsonPeerUpdate))),
-            }),
+            Results = MeasureCategory(
+                new[]
+                {
+                    new ContenderSpec(
+                        "OmniBuf (Generated)",
+                        WireBytes: shiftOmnibufWire.Length,
+                        Highlight: true,
+                        Baseline: true,
+                        Action: () => ConsumeBytes(shiftProtoPeer.MarshalOmniBuf())),
+                    new ContenderSpec(
+                        "OmniBuf ([OmniBufField])",
+                        WireBytes: shiftAnnotatedWire.Length,
+                        Highlight: true,
+                        Baseline: false,
+                        Action: () => ConsumeBytes(OmniBufSerializer.Marshal(shiftAnnotatedPeer))),
+                    new ContenderSpec(
+                        "Google.Protobuf",
+                        WireBytes: shiftProtobufWire.Length,
+                        Highlight: false,
+                        Baseline: false,
+                        Action: () => ConsumeBytes(shiftProtoPeer.ToByteArray())),
+                    new ContenderSpec(
+                        "FlatBuffers",
+                        WireBytes: shiftFlatWire.Length,
+                        Highlight: false,
+                        Baseline: false,
+                        Action: () => ConsumeBytes(CompetitorCodecs.EncodeFlatBuffers(largeFbBuilder, shiftFlatPeer))),
+                    new ContenderSpec(
+                        "Cap'n Proto",
+                        WireBytes: shiftCapnpWire.Length,
+                        Highlight: false,
+                        Baseline: false,
+                        Action: () => ConsumeBytes(CompetitorCodecs.EncodeCapnp(shiftCapnpPeer, defaultSegmentWords: 5000))),
+                    new ContenderSpec(
+                        "Avro (Raw Binary)",
+                        WireBytes: shiftAvroWire.Length,
+                        Highlight: false,
+                        Baseline: false,
+                        Action: () => ConsumeBytes(CompetitorCodecs.EncodeAvro(largeAvroBuf, largeAvroEncoder, avroWriter, shiftAvroPeer))),
+                    new ContenderSpec(
+                        "MessagePack-CSharp",
+                        WireBytes: shiftMsgpackWire.Length,
+                        Highlight: false,
+                        Baseline: false,
+                        Action: () => ConsumeBytes(MessagePackSerializer.Serialize(shiftMpPeer))),
+                    new ContenderSpec(
+                        "System.Text.Json",
+                        WireBytes: shiftJsonWire.Length,
+                        Highlight: false,
+                        Baseline: false,
+                        Action: () => ConsumeBytes(JsonSerializer.SerializeToUtf8Bytes(shiftJsonPeer, WorkloadJsonContext.Default.JsonPeerUpdate))),
+                },
+                smokeMode),
         };
         PrintCategory(encodeShiftCategory);
 
@@ -326,62 +553,98 @@ public static class Program
             Id = "mutate_embedded_grow",
             Title = "Embedded Message Growth",
             Unit = "ns",
-            Results = MeasureCategory(new[]
-            {
-                new ContenderSpec(
-                    "OmniBuf (Generated)",
-                    WireBytes: null,
-                    Highlight: true,
-                    Baseline: true,
-                    Action: () =>
-                    {
-                        var op = new OpaquePeerUpdate(growOmnibufWire);
-                        OpaqueLocation loc = op.Location!;
-                        op.SetLocation(new Location
+            Results = MeasureCategory(
+                new[]
+                {
+                    new ContenderSpec(
+                        "OmniBuf (Generated)",
+                        WireBytes: null,
+                        Highlight: true,
+                        Baseline: true,
+                        Action: () =>
                         {
-                            Region = loc.Region,
-                            Datacenter = grownDc,
-                            City = loc.City,
-                            Rack = loc.Rack,
-                            Latitude = loc.Latitude,
-                            Longitude = loc.Longitude,
-                        });
-                        ConsumeBytes(op.MarshalOmniBuf());
-                    }),
-                new ContenderSpec(
-                    "Google.Protobuf",
-                    WireBytes: null,
-                    Highlight: false,
-                    Baseline: false,
-                    Action: () =>
-                    {
-                        PeerUpdate m = PeerUpdate.Parser.ParseFrom(growProtobufWire);
-                        m.Location.Datacenter = grownDc;
-                        ConsumeBytes(m.ToByteArray());
-                    }),
-                new ContenderSpec(
-                    "MessagePack-CSharp",
-                    WireBytes: null,
-                    Highlight: false,
-                    Baseline: false,
-                    Action: () =>
-                    {
-                        MpPeerUpdate m = MessagePackSerializer.Deserialize<MpPeerUpdate>(growMsgpackWire);
-                        m.Location!.Datacenter = grownDc;
-                        ConsumeBytes(MessagePackSerializer.Serialize(m));
-                    }),
-                new ContenderSpec(
-                    "System.Text.Json",
-                    WireBytes: null,
-                    Highlight: false,
-                    Baseline: false,
-                    Action: () =>
-                    {
-                        JsonPeerUpdate m = JsonSerializer.Deserialize(growJsonWire, WorkloadJsonContext.Default.JsonPeerUpdate)!;
-                        m.Location!.Datacenter = grownDc;
-                        ConsumeBytes(JsonSerializer.SerializeToUtf8Bytes(m, WorkloadJsonContext.Default.JsonPeerUpdate));
-                    }),
-            }),
+                            var op = new OpaquePeerUpdate(growOmnibufWire);
+                            OpaqueLocation loc = op.Location!;
+                            op.SetLocation(new Location
+                            {
+                                Region = loc.Region,
+                                Datacenter = grownDc,
+                                City = loc.City,
+                                Rack = loc.Rack,
+                                Latitude = loc.Latitude,
+                                Longitude = loc.Longitude,
+                            });
+                            ConsumeBytes(op.MarshalOmniBuf());
+                        }),
+                    new ContenderSpec(
+                        "FlatBuffers",
+                        WireBytes: null,
+                        Highlight: false,
+                        Baseline: false,
+                        Action: () =>
+                        {
+                            FlatPeerUpdate m = CompetitorCodecs.DecodeFlatBuffers(growFlatWire);
+                            m.Location!.Datacenter = grownDc;
+                            ConsumeBytes(CompetitorCodecs.EncodeFlatBuffers(growFbBuilder, m));
+                        }),
+                    new ContenderSpec(
+                        "Cap'n Proto",
+                        WireBytes: null,
+                        Highlight: false,
+                        Baseline: false,
+                        Action: () =>
+                        {
+                            CapnpPeerUpdate m = CompetitorCodecs.DecodeCapnp(growCapnpWire);
+                            m.Location!.Datacenter = grownDc;
+                            ConsumeBytes(CompetitorCodecs.EncodeCapnp(m, defaultSegmentWords: 3200));
+                        }),
+                    new ContenderSpec(
+                        "Avro (Raw Binary)",
+                        WireBytes: null,
+                        Highlight: false,
+                        Baseline: false,
+                        Action: () =>
+                        {
+                            GenericRecord m = CompetitorCodecs.DecodeAvro(avroReader, avroGrowDecodeMs, avroGrowDecodeDec);
+                            var loc = (GenericRecord)m.GetValue(8);
+                            loc.Add(1, grownDc);
+                            ConsumeBytes(CompetitorCodecs.EncodeAvro(growAvroBuf, growAvroEncoder, avroWriter, m));
+                        }),
+                    new ContenderSpec(
+                        "Google.Protobuf",
+                        WireBytes: null,
+                        Highlight: false,
+                        Baseline: false,
+                        Action: () =>
+                        {
+                            PeerUpdate m = PeerUpdate.Parser.ParseFrom(growProtobufWire);
+                            m.Location.Datacenter = grownDc;
+                            ConsumeBytes(m.ToByteArray());
+                        }),
+                    new ContenderSpec(
+                        "MessagePack-CSharp",
+                        WireBytes: null,
+                        Highlight: false,
+                        Baseline: false,
+                        Action: () =>
+                        {
+                            MpPeerUpdate m = MessagePackSerializer.Deserialize<MpPeerUpdate>(growMsgpackWire);
+                            m.Location!.Datacenter = grownDc;
+                            ConsumeBytes(MessagePackSerializer.Serialize(m));
+                        }),
+                    new ContenderSpec(
+                        "System.Text.Json",
+                        WireBytes: null,
+                        Highlight: false,
+                        Baseline: false,
+                        Action: () =>
+                        {
+                            JsonPeerUpdate m = JsonSerializer.Deserialize(growJsonWire, WorkloadJsonContext.Default.JsonPeerUpdate)!;
+                            m.Location!.Datacenter = grownDc;
+                            ConsumeBytes(JsonSerializer.SerializeToUtf8Bytes(m, WorkloadJsonContext.Default.JsonPeerUpdate));
+                        }),
+                },
+                smokeMode),
         };
         PrintCategory(mutateEmbeddedGrowCategory);
 
@@ -390,6 +653,12 @@ public static class Program
             || Volatile.Read(ref s_sinkChecksum) == 0UL)
         {
             throw new InvalidOperationException("Benchmark consumer sinks were unexpectedly empty");
+        }
+
+        if (smokeMode && !HasExplicitOutPath(args))
+        {
+            Console.WriteLine("Smoke verification passed across all 6 categories (skipped writing testdata/benchmarks.json).");
+            return 0;
         }
 
         var report = new BenchReport
@@ -417,7 +686,12 @@ public static class Program
             Directory.CreateDirectory(dir);
         }
 
-        string jsonOut = JsonSerializer.Serialize(report, ReportJsonContext.Default.BenchReport) + "\n";
+        var reportJsonContext = new ReportJsonContext(new JsonSerializerOptions
+        {
+            WriteIndented = true,
+            Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping,
+        });
+        string jsonOut = JsonSerializer.Serialize(report, reportJsonContext.BenchReport) + "\n";
         File.WriteAllText(outPath, jsonOut);
         Console.WriteLine($"Wrote benchmark report to {outPath}");
         return 0;
@@ -604,6 +878,139 @@ public static class Program
         return h;
     }
 
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static ulong ChecksumFlatPeer(FlatPeerUpdate m)
+    {
+        ulong h = 14695981039346656037UL;
+        h = Mix(h, m.Asn);
+        h = MixString(h, m.RouterId);
+        h = Mix(h, m.Active ? 1UL : 0UL);
+        h = Mix(h, m.UptimeSec);
+        h = Mix(h, unchecked((ulong)(long)m.RssiDbm));
+        h = Mix(h, BitConverter.DoubleToUInt64Bits(m.CpuLoad));
+        for (int i = 0; i < m.Tags.Count; i++)
+        {
+            h = MixString(h, m.Tags[i]);
+        }
+
+        for (int i = 0; i < m.Prefixes.Count; i++)
+        {
+            h = Mix(h, m.Prefixes[i]);
+        }
+
+        if (m.Location is { } loc)
+        {
+            h = MixString(h, loc.Region);
+            h = MixString(h, loc.Datacenter);
+            h = MixString(h, loc.City);
+            h = Mix(h, loc.Rack);
+            h = Mix(h, BitConverter.SingleToUInt32Bits(loc.Latitude));
+            h = Mix(h, BitConverter.SingleToUInt32Bits(loc.Longitude));
+        }
+
+        for (int i = 0; i < m.Neighbors.Count; i++)
+        {
+            FlatNeighbor n = m.Neighbors[i];
+            h = Mix(h, n.PeerAsn);
+            h = MixString(h, n.Router);
+            h = Mix(h, n.LatencyUs);
+            h = Mix(h, n.Established ? 1UL : 0UL);
+        }
+
+        h = Mix(h, m.Sequence);
+        return h;
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static ulong ChecksumCapnpPeer(CapnpPeerUpdate m)
+    {
+        ulong h = 14695981039346656037UL;
+        h = Mix(h, m.Asn);
+        h = MixString(h, m.RouterId);
+        h = Mix(h, m.Active ? 1UL : 0UL);
+        h = Mix(h, m.UptimeSec);
+        h = Mix(h, unchecked((ulong)(long)m.RssiDbm));
+        h = Mix(h, BitConverter.DoubleToUInt64Bits(m.CpuLoad));
+        for (int i = 0; i < m.Tags.Count; i++)
+        {
+            h = MixString(h, m.Tags[i]);
+        }
+
+        for (int i = 0; i < m.Prefixes.Count; i++)
+        {
+            h = Mix(h, m.Prefixes[i]);
+        }
+
+        if (m.Location is { } loc)
+        {
+            h = MixString(h, loc.Region);
+            h = MixString(h, loc.Datacenter);
+            h = MixString(h, loc.City);
+            h = Mix(h, loc.Rack);
+            h = Mix(h, BitConverter.SingleToUInt32Bits(loc.Latitude));
+            h = Mix(h, BitConverter.SingleToUInt32Bits(loc.Longitude));
+        }
+
+        for (int i = 0; i < m.Neighbors.Count; i++)
+        {
+            CapnpNeighbor n = m.Neighbors[i];
+            h = Mix(h, n.PeerAsn);
+            h = MixString(h, n.Router);
+            h = Mix(h, n.LatencyUs);
+            h = Mix(h, n.Established ? 1UL : 0UL);
+        }
+
+        h = Mix(h, m.Sequence);
+        return h;
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static ulong ChecksumAvroRecord(GenericRecord m)
+    {
+        ulong h = 14695981039346656037UL;
+        h = Mix(h, unchecked((uint)(int)m.GetValue(0)));
+        h = MixString(h, (string)m.GetValue(1));
+        h = Mix(h, (bool)m.GetValue(2) ? 1UL : 0UL);
+        h = Mix(h, unchecked((ulong)(long)m.GetValue(3)));
+        h = Mix(h, unchecked((ulong)(long)(int)m.GetValue(4)));
+        h = Mix(h, BitConverter.DoubleToUInt64Bits((double)m.GetValue(5)));
+
+        object[] tags = (object[])m.GetValue(6);
+        for (int i = 0; i < tags.Length; i++)
+        {
+            h = MixString(h, (string)tags[i]);
+        }
+
+        object[] prefixes = (object[])m.GetValue(7);
+        for (int i = 0; i < prefixes.Length; i++)
+        {
+            h = Mix(h, unchecked((uint)(int)prefixes[i]));
+        }
+
+        if (m.GetValue(8) is GenericRecord loc)
+        {
+            h = MixString(h, (string)loc.GetValue(0));
+            h = MixString(h, (string)loc.GetValue(1));
+            h = MixString(h, (string)loc.GetValue(2));
+            h = Mix(h, unchecked((uint)(int)loc.GetValue(3)));
+            h = Mix(h, BitConverter.SingleToUInt32Bits((float)loc.GetValue(4)));
+            h = Mix(h, BitConverter.SingleToUInt32Bits((float)loc.GetValue(5)));
+        }
+
+        object[] neighbors = (object[])m.GetValue(9);
+        for (int i = 0; i < neighbors.Length; i++)
+        {
+            var n = (GenericRecord)neighbors[i];
+            h = Mix(h, unchecked((uint)(int)n.GetValue(0)));
+            h = MixString(h, (string)n.GetValue(1));
+            h = Mix(h, unchecked((uint)(int)n.GetValue(2)));
+            h = Mix(h, (bool)n.GetValue(3) ? 1UL : 0UL);
+        }
+
+        h = Mix(h, unchecked((ulong)(long)m.GetValue(10)));
+        return h;
+    }
+
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private static ulong Mix(ulong h, ulong v) => unchecked((h ^ v) * 1099511628211UL);
 
@@ -627,12 +1034,12 @@ public static class Program
         bool Baseline,
         Action Action);
 
-    private static List<BenchRow> MeasureCategory(IReadOnlyList<ContenderSpec> specs)
+    private static List<BenchRow> MeasureCategory(IReadOnlyList<ContenderSpec> specs, bool smokeMode)
     {
         var rows = new List<BenchRow>(specs.Count);
         foreach (ContenderSpec spec in specs)
         {
-            (double nsPerOp, long bytesPerOp) = RunTimedBenchmark(spec.Action);
+            (double nsPerOp, long bytesPerOp) = RunTimedBenchmark(spec.Action, smokeMode);
             long roundedNs = Math.Max(1L, (long)Math.Round(nsPerOp));
             long opsPerSec = (long)Math.Round(1_000_000_000.0 / nsPerOp);
             rows.Add(new BenchRow
@@ -652,14 +1059,14 @@ public static class Program
     }
 
     [MethodImpl(MethodImplOptions.NoInlining)]
-    private static (double NsPerOp, long BytesPerOp) RunTimedBenchmark(Action action)
+    private static (double NsPerOp, long BytesPerOp) RunTimedBenchmark(Action action, bool smokeMode)
     {
         double ticksToNs = 1_000_000_000.0 / Stopwatch.Frequency;
 
-        // Phase 1: RyuJIT Tier-0 -> Tier-1 Dynamic PGO warmup (>= 400ms).
-        long warmupTicks1 = (long)(Stopwatch.Frequency * 0.40);
+        // Phase 1: RyuJIT Tier-0 -> Tier-1 Dynamic PGO warmup.
+        long warmupTicks1 = (long)(Stopwatch.Frequency * (smokeMode ? 0.01 : 0.40));
         long start = Stopwatch.GetTimestamp();
-        int batch = 256;
+        int batch = smokeMode ? 16 : 256;
         while (Stopwatch.GetTimestamp() - start < warmupTicks1)
         {
             for (int i = 0; i < batch; i++)
@@ -668,11 +1075,14 @@ public static class Program
             }
         }
 
-        // Allow background Tier-1 Dynamic PGO recompilation thread to install optimized code.
-        Thread.Sleep(25);
+        if (!smokeMode)
+        {
+            // Allow background Tier-1 Dynamic PGO recompilation thread to install optimized code.
+            Thread.Sleep(25);
+        }
 
-        // Phase 2: Post-tier-up warmup + batch calibration (~100ms).
-        long warmupTicks2 = (long)(Stopwatch.Frequency * 0.10);
+        // Phase 2: Post-tier-up warmup + batch calibration.
+        long warmupTicks2 = (long)(Stopwatch.Frequency * (smokeMode ? 0.005 : 0.10));
         long calStart = Stopwatch.GetTimestamp();
         long calOps = 0;
         while (Stopwatch.GetTimestamp() - calStart < warmupTicks2)
@@ -686,8 +1096,9 @@ public static class Program
         }
 
         long calElapsed = Math.Max(1L, Stopwatch.GetTimestamp() - calStart);
-        double estOpsPerTrial = calOps * ((Stopwatch.Frequency * 0.18) / calElapsed);
-        int trialIterations = (int)Math.Clamp(estOpsPerTrial, 1_000, 5_000_000);
+        double trialSeconds = smokeMode ? 0.01 : 0.18;
+        double estOpsPerTrial = calOps * ((Stopwatch.Frequency * trialSeconds) / calElapsed);
+        int trialIterations = (int)Math.Clamp(estOpsPerTrial, smokeMode ? 64 : 1_000, 5_000_000);
 
         // Measure exact per-operation allocation on the current thread after JIT tier-up.
         action();
@@ -701,14 +1112,17 @@ public static class Program
         long allocAfter = GC.GetAllocatedBytesForCurrentThread();
         long bytesPerOp = Math.Max(0L, (long)Math.Round((allocAfter - allocBefore) / (double)allocProbes));
 
-        // Phase 3: 5 timed trials after clean GC, taking median ns/op.
-        const int trials = 5;
+        // Phase 3: Timed trials after clean GC, taking median ns/op.
+        int trials = smokeMode ? 3 : 5;
         var trialNs = new double[trials];
         for (int t = 0; t < trials; t++)
         {
-            GC.Collect();
-            GC.WaitForPendingFinalizers();
-            GC.Collect();
+            if (!smokeMode)
+            {
+                GC.Collect();
+                GC.WaitForPendingFinalizers();
+                GC.Collect();
+            }
 
             long t0 = Stopwatch.GetTimestamp();
             for (int i = 0; i < trialIterations; i++)
@@ -737,30 +1151,66 @@ public static class Program
         Console.WriteLine();
     }
 
-    private static void VerifyRoundTripsAndChecksums(byte[] omnibufWire, byte[] protobufWire, byte[] msgpackWire, byte[] jsonWire)
+    private static void VerifyRoundTripsAndChecksums(
+        byte[] omnibufWire,
+        byte[] protobufWire,
+        byte[] msgpackWire,
+        byte[] jsonWire,
+        byte[] flatWire,
+        byte[] capnpWire,
+        byte[] avroWire,
+        FlatBufferBuilder fbBuilder,
+        MemoryStream avroEncodeBuf,
+        BinaryEncoder avroEncoder,
+        GenericDatumWriter<GenericRecord> avroWriter,
+        GenericDatumReader<GenericRecord> avroReader)
     {
         PeerUpdate decodedGen = PeerUpdate.ParseOmniBuf(omnibufWire);
         AnnotatedPeerUpdate decodedAnn = OmniBufSerializer.Unmarshal<AnnotatedPeerUpdate>(omnibufWire);
         PeerUpdate decodedPb = PeerUpdate.Parser.ParseFrom(protobufWire);
         MpPeerUpdate decodedMp = MessagePackSerializer.Deserialize<MpPeerUpdate>(msgpackWire);
         JsonPeerUpdate decodedJson = JsonSerializer.Deserialize(jsonWire, WorkloadJsonContext.Default.JsonPeerUpdate)!;
+        FlatPeerUpdate decodedFlat = CompetitorCodecs.DecodeFlatBuffers(flatWire);
+        CapnpPeerUpdate decodedCapnp = CompetitorCodecs.DecodeCapnp(capnpWire);
+        using var avroReadMs = new MemoryStream(avroWire, 0, avroWire.Length, writable: false);
+        var avroReadDec = new BinaryDecoder(avroReadMs);
+        GenericRecord decodedAvro = CompetitorCodecs.DecodeAvro(avroReader, avroReadMs, avroReadDec);
 
         ulong csGen = ChecksumProtoPeer(decodedGen);
         ulong csAnn = ChecksumAnnotatedPeer(decodedAnn);
         ulong csPb = ChecksumProtoPeer(decodedPb);
         ulong csMp = ChecksumMpPeer(decodedMp);
         ulong csJson = ChecksumJsonPeer(decodedJson);
+        ulong csFlat = ChecksumFlatPeer(decodedFlat);
+        ulong csCapnp = ChecksumCapnpPeer(decodedCapnp);
+        ulong csAvro = ChecksumAvroRecord(decodedAvro);
 
-        if (csGen != csAnn || csGen != csPb || csGen != csMp || csGen != csJson)
+        if (csGen != csAnn
+            || csGen != csPb
+            || csGen != csMp
+            || csGen != csJson
+            || csGen != csFlat
+            || csGen != csCapnp
+            || csGen != csAvro)
         {
             throw new InvalidOperationException(
-                $"11-field decode checksum mismatch across codecs: gen={csGen}, ann={csAnn}, pb={csPb}, mp={csMp}, json={csJson}");
+                $"11-field decode checksum mismatch across codecs: gen={csGen}, ann={csAnn}, pb={csPb}, mp={csMp}, json={csJson}, fb={csFlat}, capnp={csCapnp}, avro={csAvro}");
         }
 
         string city = new OpaquePeerUpdate(omnibufWire).GetLocationCity();
-        if (decodedGen.Asn != 64512 || city != "Frankfurt")
+        string flatCity = CompetitorCodecs.LookupFlatBuffersCity(flatWire);
+        string capnpCity = CompetitorCodecs.LookupCapnpCity(capnpWire);
+        string avroCity1 = CompetitorCodecs.LookupAvroCity(avroReadMs, avroReadDec);
+        string avroCity2 = CompetitorCodecs.LookupAvroCity(avroReadMs, avroReadDec);
+        if (decodedGen.Asn != 64512
+            || city != "Frankfurt"
+            || flatCity != "Frankfurt"
+            || capnpCity != "Frankfurt"
+            || avroCity1 != "Frankfurt"
+            || avroCity2 != "Frankfurt")
         {
-            throw new InvalidOperationException("OmniBuf round-trip verification failed");
+            throw new InvalidOperationException(
+                $"City lookup verification failed: omni='{city}', fb='{flatCity}', capnp='{capnpCity}', avro='{avroCity1}'/'{avroCity2}'");
         }
 
         var opaque = new OpaquePeerUpdate(omnibufWire);
@@ -771,6 +1221,26 @@ public static class Program
         {
             throw new InvalidOperationException("OpaquePeerUpdate splice verification failed");
         }
+
+        ulong expectedMutChecksum = ChecksumProtoPeer(splicedDecoded);
+
+        decodedFlat.Sequence += 1UL;
+        ulong csFlatMut = ChecksumFlatPeer(CompetitorCodecs.DecodeFlatBuffers(CompetitorCodecs.EncodeFlatBuffers(fbBuilder, decodedFlat)));
+
+        decodedCapnp.Sequence += 1UL;
+        ulong csCapnpMut = ChecksumCapnpPeer(CompetitorCodecs.DecodeCapnp(CompetitorCodecs.EncodeCapnp(decodedCapnp, defaultSegmentWords: 5000)));
+
+        decodedAvro.Add(10, (long)decodedAvro.GetValue(10) + 1L);
+        byte[] avroMutBytes = CompetitorCodecs.EncodeAvro(avroEncodeBuf, avroEncoder, avroWriter, decodedAvro);
+        using var avroMutMs = new MemoryStream(avroMutBytes, 0, avroMutBytes.Length, writable: false);
+        var avroMutDec = new BinaryDecoder(avroMutMs);
+        ulong csAvroMut = ChecksumAvroRecord(CompetitorCodecs.DecodeAvro(avroReader, avroMutMs, avroMutDec));
+
+        if (csFlatMut != expectedMutChecksum || csCapnpMut != expectedMutChecksum || csAvroMut != expectedMutChecksum)
+        {
+            throw new InvalidOperationException(
+                $"Sequence mutation checksum mismatch: expected={expectedMutChecksum}, fb={csFlatMut}, capnp={csCapnpMut}, avro={csAvroMut}");
+        }
     }
 
     private static void VerifyEmbeddedGrowthParity(
@@ -778,7 +1248,15 @@ public static class Program
         byte[] growProtobufWire,
         byte[] growMsgpackWire,
         byte[] growJsonWire,
-        string grownDc)
+        byte[] growFlatWire,
+        byte[] growCapnpWire,
+        byte[] growAvroWire,
+        string grownDc,
+        FlatBufferBuilder growFbBuilder,
+        MemoryStream growAvroBuf,
+        BinaryEncoder growAvroEncoder,
+        GenericDatumWriter<GenericRecord> avroWriter,
+        GenericDatumReader<GenericRecord> avroReader)
     {
         var op = new OpaquePeerUpdate(growOmnibufWire);
         OpaqueLocation loc = op.Location!;
@@ -807,15 +1285,48 @@ public static class Program
             JsonSerializer.SerializeToUtf8Bytes(js, WorkloadJsonContext.Default.JsonPeerUpdate),
             WorkloadJsonContext.Default.JsonPeerUpdate)!;
 
+        FlatPeerUpdate fb = CompetitorCodecs.DecodeFlatBuffers(growFlatWire);
+        fb.Location!.Datacenter = grownDc;
+        FlatPeerUpdate roundFb = CompetitorCodecs.DecodeFlatBuffers(CompetitorCodecs.EncodeFlatBuffers(growFbBuilder, fb));
+
+        CapnpPeerUpdate cp = CompetitorCodecs.DecodeCapnp(growCapnpWire);
+        cp.Location!.Datacenter = grownDc;
+        CapnpPeerUpdate roundCp = CompetitorCodecs.DecodeCapnp(CompetitorCodecs.EncodeCapnp(cp, defaultSegmentWords: 3200));
+
+        using var avroInMs = new MemoryStream(growAvroWire, 0, growAvroWire.Length, writable: false);
+        var avroInDec = new BinaryDecoder(avroInMs);
+        GenericRecord av = CompetitorCodecs.DecodeAvro(avroReader, avroInMs, avroInDec);
+        ((GenericRecord)av.GetValue(8)).Add(1, grownDc);
+        byte[] avOut = CompetitorCodecs.EncodeAvro(growAvroBuf, growAvroEncoder, avroWriter, av);
+        using var avroOutMs = new MemoryStream(avOut, 0, avOut.Length, writable: false);
+        var avroOutDec = new BinaryDecoder(avroOutMs);
+        GenericRecord roundAv = CompetitorCodecs.DecodeAvro(avroReader, avroOutMs, avroOutDec);
+
         ulong csOmni = ChecksumProtoPeer(splicedOmni);
         if (splicedOmni.Neighbors.Count != 32
             || splicedOmni.Location.Datacenter.Length != 20_480
             || csOmni != ChecksumProtoPeer(roundPb)
             || csOmni != ChecksumMpPeer(roundMp)
-            || csOmni != ChecksumJsonPeer(roundJs))
+            || csOmni != ChecksumJsonPeer(roundJs)
+            || csOmni != ChecksumFlatPeer(roundFb)
+            || csOmni != ChecksumCapnpPeer(roundCp)
+            || csOmni != ChecksumAvroRecord(roundAv))
         {
             throw new InvalidOperationException("Embedded growth checksum parity verification failed");
         }
+    }
+
+    private static bool HasExplicitOutPath(string[] args)
+    {
+        for (int i = 0; i + 1 < args.Length; i++)
+        {
+            if (args[i] is "--out" or "-o")
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     private static string ResolveOutputPath(string[] args)
@@ -945,6 +1456,22 @@ public static class Program
         return p;
     }
 
+    private static FlatPeerUpdate CreateLargeNestedFlatPeer(string largeDc, string largeNeighborRouter)
+    {
+        FlatPeerUpdate p = CreateSampleFlatPeerUpdate();
+        p.Location!.Datacenter = largeDc;
+        p.Neighbors[0].Router = largeNeighborRouter;
+        return p;
+    }
+
+    private static CapnpPeerUpdate CreateLargeNestedCapnpPeer(string largeDc, string largeNeighborRouter)
+    {
+        CapnpPeerUpdate p = CreateSampleCapnpPeerUpdate();
+        p.Location!.Datacenter = largeDc;
+        p.Neighbors[0].Router = largeNeighborRouter;
+        return p;
+    }
+
     private static PeerUpdate Create32NeighborProtoPeer()
     {
         PeerUpdate p = CreateSampleProtoPeerUpdate();
@@ -993,6 +1520,50 @@ public static class Program
             foreach (JsonNeighbor n in seed)
             {
                 p.Neighbors.Add(new JsonNeighbor
+                {
+                    PeerAsn = n.PeerAsn,
+                    Router = n.Router,
+                    LatencyUs = n.LatencyUs,
+                    Established = n.Established,
+                });
+            }
+        }
+
+        return p;
+    }
+
+    private static FlatPeerUpdate Create32NeighborFlatPeer()
+    {
+        FlatPeerUpdate p = CreateSampleFlatPeerUpdate();
+        FlatNeighbor[] seed = p.Neighbors.ToArray();
+        p.Neighbors.Clear();
+        for (int rep = 0; rep < 8; rep++)
+        {
+            foreach (FlatNeighbor n in seed)
+            {
+                p.Neighbors.Add(new FlatNeighbor
+                {
+                    PeerAsn = n.PeerAsn,
+                    Router = n.Router,
+                    LatencyUs = n.LatencyUs,
+                    Established = n.Established,
+                });
+            }
+        }
+
+        return p;
+    }
+
+    private static CapnpPeerUpdate Create32NeighborCapnpPeer()
+    {
+        CapnpPeerUpdate p = CreateSampleCapnpPeerUpdate();
+        CapnpNeighbor[] seed = p.Neighbors.ToArray();
+        p.Neighbors.Clear();
+        for (int rep = 0; rep < 8; rep++)
+        {
+            foreach (CapnpNeighbor n in seed)
+            {
+                p.Neighbors.Add(new CapnpNeighbor
                 {
                     PeerAsn = n.PeerAsn,
                     Router = n.Router,
@@ -1116,6 +1687,64 @@ public static class Program
             Longitude = 8.6821f,
         },
         Neighbors = new List<JsonNeighbor>
+        {
+            new() { PeerAsn = 3356, Router = "ae0.fra1.level3.net", LatencyUs = 850, Established = true },
+            new() { PeerAsn = 1299, Router = "ffm-b5-link.telia.net", LatencyUs = 920, Established = true },
+            new() { PeerAsn = 174, Router = "be2040.ccr41.fra03.atlas.cogentco.com", LatencyUs = 1120, Established = true },
+            new() { PeerAsn = 2914, Router = "ae-12.r24.frnkge08.de.bb.gin.ntt.net", LatencyUs = 980, Established = false },
+        },
+        Sequence = 9876543210UL,
+    };
+
+    private static FlatPeerUpdate CreateSampleFlatPeerUpdate() => new()
+    {
+        Asn = 64512,
+        RouterId = "edge-rtr-fra01.core.backbone.net",
+        Active = true,
+        UptimeSec = 1849203,
+        RssiDbm = -62,
+        CpuLoad = 0.42875,
+        Tags = new List<string> { "tier1", "ebgp", "eu-central", "ixp-de-cix" },
+        Prefixes = new List<uint> { 167772160, 172032000, 3232235520, 2886729728, 134744072, 134743040 },
+        Location = new FlatLocation
+        {
+            Region = "eu-central-1",
+            Datacenter = "FRA-Equinix-FR5",
+            City = "Frankfurt",
+            Rack = 42,
+            Latitude = 50.1109f,
+            Longitude = 8.6821f,
+        },
+        Neighbors = new List<FlatNeighbor>
+        {
+            new() { PeerAsn = 3356, Router = "ae0.fra1.level3.net", LatencyUs = 850, Established = true },
+            new() { PeerAsn = 1299, Router = "ffm-b5-link.telia.net", LatencyUs = 920, Established = true },
+            new() { PeerAsn = 174, Router = "be2040.ccr41.fra03.atlas.cogentco.com", LatencyUs = 1120, Established = true },
+            new() { PeerAsn = 2914, Router = "ae-12.r24.frnkge08.de.bb.gin.ntt.net", LatencyUs = 980, Established = false },
+        },
+        Sequence = 9876543210UL,
+    };
+
+    private static CapnpPeerUpdate CreateSampleCapnpPeerUpdate() => new()
+    {
+        Asn = 64512,
+        RouterId = "edge-rtr-fra01.core.backbone.net",
+        Active = true,
+        UptimeSec = 1849203,
+        RssiDbm = -62,
+        CpuLoad = 0.42875,
+        Tags = new List<string> { "tier1", "ebgp", "eu-central", "ixp-de-cix" },
+        Prefixes = new List<uint> { 167772160, 172032000, 3232235520, 2886729728, 134744072, 134743040 },
+        Location = new CapnpLocation
+        {
+            Region = "eu-central-1",
+            Datacenter = "FRA-Equinix-FR5",
+            City = "Frankfurt",
+            Rack = 42,
+            Latitude = 50.1109f,
+            Longitude = 8.6821f,
+        },
+        Neighbors = new List<CapnpNeighbor>
         {
             new() { PeerAsn = 3356, Router = "ae0.fra1.level3.net", LatencyUs = 850, Established = true },
             new() { PeerAsn = 1299, Router = "ffm-b5-link.telia.net", LatencyUs = 920, Established = true },

@@ -14,7 +14,7 @@
         {
           "name": "OmniBuf (Generated)",
           "nsPerOp": 163,
-          "opsPerSec": 6118529,
+          "opsPerSec": 6137378,
           "bytesPerOp": 392,
           "wireBytes": 366,
           "highlight": true,
@@ -22,32 +22,53 @@
         },
         {
           "name": "OmniBuf ([OmniBufField])",
-          "nsPerOp": 270,
-          "opsPerSec": 3698407,
+          "nsPerOp": 271,
+          "opsPerSec": 3694192,
           "bytesPerOp": 392,
           "wireBytes": 366,
           "highlight": true
         },
         {
           "name": "MessagePack-CSharp",
-          "nsPerOp": 487,
-          "opsPerSec": 2055056,
+          "nsPerOp": 291,
+          "opsPerSec": 3438629,
           "bytesPerOp": 656,
           "wireBytes": 626
         },
         {
           "name": "Google.Protobuf",
-          "nsPerOp": 496,
-          "opsPerSec": 2016692,
+          "nsPerOp": 497,
+          "opsPerSec": 2011826,
           "bytesPerOp": 432,
           "wireBytes": 341
         },
         {
           "name": "System.Text.Json",
-          "nsPerOp": 900,
-          "opsPerSec": 1110634,
+          "nsPerOp": 878,
+          "opsPerSec": 1139141,
           "bytesPerOp": 832,
           "wireBytes": 803
+        },
+        {
+          "name": "FlatBuffers",
+          "nsPerOp": 888,
+          "opsPerSec": 1125510,
+          "bytesPerOp": 624,
+          "wireBytes": 600
+        },
+        {
+          "name": "Avro (Raw Binary)",
+          "nsPerOp": 1223,
+          "opsPerSec": 817949,
+          "bytesPerOp": 3440,
+          "wireBytes": 309
+        },
+        {
+          "name": "Cap'n Proto",
+          "nsPerOp": 2431,
+          "opsPerSec": 411346,
+          "bytesPerOp": 6496,
+          "wireBytes": 560
         }
       ]
     },
@@ -58,35 +79,53 @@
       "results": [
         {
           "name": "OmniBuf (Generated)",
-          "nsPerOp": 303,
-          "opsPerSec": 3304765,
+          "nsPerOp": 298,
+          "opsPerSec": 3354331,
           "bytesPerOp": 1328,
           "highlight": true,
           "baseline": true
         },
         {
           "name": "OmniBuf ([OmniBufField])",
-          "nsPerOp": 517,
-          "opsPerSec": 1935462,
+          "nsPerOp": 506,
+          "opsPerSec": 1974611,
           "bytesPerOp": 1280,
           "highlight": true
         },
         {
           "name": "Google.Protobuf",
-          "nsPerOp": 712,
-          "opsPerSec": 1405361,
+          "nsPerOp": 701,
+          "opsPerSec": 1425899,
           "bytesPerOp": 1568
         },
         {
+          "name": "FlatBuffers",
+          "nsPerOp": 744,
+          "opsPerSec": 1343559,
+          "bytesPerOp": 1448
+        },
+        {
           "name": "MessagePack-CSharp",
-          "nsPerOp": 1033,
-          "opsPerSec": 968000,
-          "bytesPerOp": 1376
+          "nsPerOp": 856,
+          "opsPerSec": 1168793,
+          "bytesPerOp": 1328
+        },
+        {
+          "name": "Avro (Raw Binary)",
+          "nsPerOp": 1435,
+          "opsPerSec": 697084,
+          "bytesPerOp": 2408
+        },
+        {
+          "name": "Cap'n Proto",
+          "nsPerOp": 1705,
+          "opsPerSec": 586438,
+          "bytesPerOp": 4536
         },
         {
           "name": "System.Text.Json",
-          "nsPerOp": 2550,
-          "opsPerSec": 392204,
+          "nsPerOp": 2518,
+          "opsPerSec": 397155,
           "bytesPerOp": 1896
         }
       ]
@@ -97,29 +136,47 @@
       "unit": "ns",
       "results": [
         {
+          "name": "Cap'n Proto",
+          "nsPerOp": 17,
+          "opsPerSec": 57219204,
+          "bytesPerOp": 40
+        },
+        {
+          "name": "FlatBuffers",
+          "nsPerOp": 25,
+          "opsPerSec": 39720447,
+          "bytesPerOp": 40
+        },
+        {
           "name": "OmniBuf (Generated)",
-          "nsPerOp": 108,
-          "opsPerSec": 9260838,
+          "nsPerOp": 106,
+          "opsPerSec": 9422099,
           "bytesPerOp": 112,
           "highlight": true,
           "baseline": true
         },
         {
+          "name": "Avro (Raw Binary)",
+          "nsPerOp": 175,
+          "opsPerSec": 5704324,
+          "bytesPerOp": 40
+        },
+        {
           "name": "Google.Protobuf",
-          "nsPerOp": 657,
-          "opsPerSec": 1522399,
+          "nsPerOp": 645,
+          "opsPerSec": 1551322,
           "bytesPerOp": 1568
         },
         {
           "name": "MessagePack-CSharp",
-          "nsPerOp": 964,
-          "opsPerSec": 1037066,
-          "bytesPerOp": 1376
+          "nsPerOp": 780,
+          "opsPerSec": 1282795,
+          "bytesPerOp": 1328
         },
         {
           "name": "System.Text.Json",
-          "nsPerOp": 2470,
-          "opsPerSec": 404922,
+          "nsPerOp": 2443,
+          "opsPerSec": 409340,
           "bytesPerOp": 1896
         }
       ]
@@ -131,29 +188,47 @@
       "results": [
         {
           "name": "OmniBuf (Generated)",
-          "nsPerOp": 290,
-          "opsPerSec": 3450235,
+          "nsPerOp": 284,
+          "opsPerSec": 3515331,
           "bytesPerOp": 608,
           "highlight": true,
           "baseline": true
         },
         {
+          "name": "MessagePack-CSharp",
+          "nsPerOp": 1090,
+          "opsPerSec": 917850,
+          "bytesPerOp": 1984
+        },
+        {
           "name": "Google.Protobuf",
-          "nsPerOp": 1190,
-          "opsPerSec": 840323,
+          "nsPerOp": 1169,
+          "opsPerSec": 855095,
           "bytesPerOp": 2000
         },
         {
-          "name": "MessagePack-CSharp",
-          "nsPerOp": 1455,
-          "opsPerSec": 687090,
-          "bytesPerOp": 2032
+          "name": "FlatBuffers",
+          "nsPerOp": 1588,
+          "opsPerSec": 629875,
+          "bytesPerOp": 2072
+        },
+        {
+          "name": "Avro (Raw Binary)",
+          "nsPerOp": 2644,
+          "opsPerSec": 378205,
+          "bytesPerOp": 5872
         },
         {
           "name": "System.Text.Json",
-          "nsPerOp": 3402,
-          "opsPerSec": 293982,
+          "nsPerOp": 3361,
+          "opsPerSec": 297496,
           "bytesPerOp": 2728
+        },
+        {
+          "name": "Cap'n Proto",
+          "nsPerOp": 4091,
+          "opsPerSec": 244442,
+          "bytesPerOp": 11032
         }
       ]
     },
@@ -164,39 +239,60 @@
       "results": [
         {
           "name": "OmniBuf (Generated)",
-          "nsPerOp": 3575,
-          "opsPerSec": 279693,
+          "nsPerOp": 3475,
+          "opsPerSec": 287787,
           "bytesPerOp": 39280,
           "wireBytes": 39256,
           "highlight": true,
           "baseline": true
         },
         {
+          "name": "MessagePack-CSharp",
+          "nsPerOp": 3522,
+          "opsPerSec": 283922,
+          "bytesPerOp": 39536,
+          "wireBytes": 39508
+        },
+        {
           "name": "OmniBuf ([OmniBufField])",
-          "nsPerOp": 4492,
-          "opsPerSec": 222598,
+          "nsPerOp": 4306,
+          "opsPerSec": 232228,
           "bytesPerOp": 39280,
           "wireBytes": 39256,
           "highlight": true
         },
         {
-          "name": "MessagePack-CSharp",
-          "nsPerOp": 4862,
-          "opsPerSec": 205687,
-          "bytesPerOp": 39536,
-          "wireBytes": 39508
+          "name": "FlatBuffers",
+          "nsPerOp": 5087,
+          "opsPerSec": 196595,
+          "bytesPerOp": 39512,
+          "wireBytes": 39488
         },
         {
           "name": "System.Text.Json",
-          "nsPerOp": 7001,
-          "opsPerSec": 142831,
+          "nsPerOp": 6755,
+          "opsPerSec": 148032,
           "bytesPerOp": 39712,
           "wireBytes": 39681
         },
         {
+          "name": "Avro (Raw Binary)",
+          "nsPerOp": 7374,
+          "opsPerSec": 135606,
+          "bytesPerOp": 81192,
+          "wireBytes": 39191
+        },
+        {
+          "name": "Cap'n Proto",
+          "nsPerOp": 9698,
+          "opsPerSec": 103110,
+          "bytesPerOp": 123703,
+          "wireBytes": 39448
+        },
+        {
           "name": "Google.Protobuf",
-          "nsPerOp": 20910,
-          "opsPerSec": 47825,
+          "nsPerOp": 19921,
+          "opsPerSec": 50198,
           "bytesPerOp": 39320,
           "wireBytes": 39227
         }
@@ -209,29 +305,47 @@
       "results": [
         {
           "name": "OmniBuf (Generated)",
-          "nsPerOp": 3773,
-          "opsPerSec": 265025,
+          "nsPerOp": 3529,
+          "opsPerSec": 283328,
           "bytesPerOp": 43112,
           "highlight": true,
           "baseline": true
         },
         {
           "name": "MessagePack-CSharp",
-          "nsPerOp": 7210,
-          "opsPerSec": 138698,
-          "bytesPerOp": 28224
+          "nsPerOp": 5819,
+          "opsPerSec": 171836,
+          "bytesPerOp": 28472
+        },
+        {
+          "name": "FlatBuffers",
+          "nsPerOp": 8316,
+          "opsPerSec": 120250,
+          "bytesPerOp": 27752
+        },
+        {
+          "name": "Avro (Raw Binary)",
+          "nsPerOp": 12989,
+          "opsPerSec": 76989,
+          "bytesPerOp": 64312
         },
         {
           "name": "Google.Protobuf",
-          "nsPerOp": 15768,
-          "opsPerSec": 63421,
+          "nsPerOp": 14625,
+          "opsPerSec": 68377,
           "bytesPerOp": 27600
         },
         {
           "name": "System.Text.Json",
-          "nsPerOp": 16486,
-          "opsPerSec": 60657,
+          "nsPerOp": 15581,
+          "opsPerSec": 64182,
           "bytesPerOp": 29720
+        },
+        {
+          "name": "Cap'n Proto",
+          "nsPerOp": 18094,
+          "opsPerSec": 55266,
+          "bytesPerOp": 100983
         }
       ]
     }
